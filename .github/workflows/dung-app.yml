@@ -1,0 +1,25 @@
+name: Dựng app
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release
+      # Máy của GitHub không có GPU và có thể thiếu Media Foundation, nên bước này chỉ để tham khảo.
+      - name: Thử bộ nén bằng hình vẽ sẵn
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $p = Start-Process -Wait -PassThru target/release/CastManHinh.exe -ArgumentList '--test','5','gia'
+          Get-Content bao-cao-thu.txt
+          exit $p.ExitCode
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CastManHinh
+          path: |
+            target/release/CastManHinh.exe
+            bao-cao-thu.txt

@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xem màn hình</title>
+<link rel="icon" href="data:,">
+<style>
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { background: #101317; color: #e8ebef; font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+button, input { font: inherit; color: inherit; }
+button { border: 0; border-radius: 6px; background: #242b33; padding: 8px 14px; cursor: pointer; }
+button:hover { background: #2e3741; }
+:focus-visible { outline: 2px solid #4cc38a; outline-offset: 2px; }
+#gate { min-height: 100%; display: grid; place-items: center; padding: 24px 16px; }
+#gate form { width: 100%; max-width: 340px; background: #181d23; border-radius: 10px; padding: 24px; }
+h1 { font-size: 22px; line-height: 1.3; margin: 0 0 4px; }
+#gate p { margin: 0 0 16px; color: #97a1ad; }
+#pin { width: 100%; background: #101317; border: 1px solid #3a4450; border-radius: 6px; padding: 10px 12px; font-size: 24px; letter-spacing: 6px; }
+#go { width: 100%; margin-top: 12px; padding: 11px; background: #4cc38a; color: #101317; font-weight: 600; }
+#go:hover { background: #5fd49c; }
+#why { min-height: 23px; margin: 10px 0 0 !important; color: #f0888b !important; }
+#stage { height: 100%; display: flex; flex-direction: column; }
+#box { flex: 1; min-height: 0; position: relative; background: #000; }
+video { width: 100%; height: 100%; display: block; object-fit: contain; }
+#over { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 16px; background: #101317d9; }
+#bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 8px 12px; background: #181d23; }
+#info { color: #97a1ad; font-size: 13px; margin-right: auto; font-variant-numeric: tabular-nums; }
+#bar label { display: flex; align-items: center; gap: 8px; }
+#vol { width: 110px; accent-color: #4cc38a; }
+</style>
+</head>
+<body>
+<main id="gate">
+  <form id="form">
+    <h1>Xem màn hình</h1>
+    <p>Nhập mã 6 số đang hiện trên máy phát.</p>
+    <input id="pin" inputmode="numeric" autocomplete="off" maxlength="7" aria-label="Mã 6 số">
+    <button id="go">Xem</button>
+    <p id="why" role="alert"></p>
+  </form>
+</main>
+<div id="stage" hidden>
+  <div id="box">
+    <video id="video" playsinline></video>
+    <div id="over"><span id="msg">Đang kết nối…</span></div>
+  </div>
+  <div id="bar">
+    <span id="info"></span>
+    <label>Âm lượng <input id="vol" type="range" min="0" max="1" step="0.05" value="1"></label>
+    <button id="pip">Cửa sổ nổi</button>
+    <button id="full">Toàn màn hình</button>
+    <button id="out">Ngắt</button>
+  </div>
+</div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const video = $('video');
+const KEEP = 6;            // giây hình cũ giữ lại trong bộ nhớ
+const LEAST = 0.12;        // đệm nhỏ nhất, giây
+let pin = '', run = 0, player = null, target = LEAST, bytes = 0, lastByte = 0, size = '';
+
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+
+function over(text) {
+  $('over').hidden = !text;
+  $('msg').textContent = text || '';
+}
+
+/** Một lượt cast: hai SourceBuffer, mỗi cái một hàng đợi. */
+class Player {
+  constructor(config) {
+    this.dead = false;
+    this.queues = [[], []];
+    this.buffers = [];
+    this.media = new MediaSource();
+    this.url = URL.createObjectURL(this.media);
+    this.media.addEventListener('sourceopen', () => {
+      URL.revokeObjectURL(this.url);
+      if (this.dead) return;
+      try {
+        this.media.duration = Infinity;
+        for (const type of [`video/mp4; codecs="${config.codec}"`, 'audio/mp4; codecs="mp4a.40.2"']) {
+          const b = this.media.addSourceBuffer(type);
+          const i = this.buffers.push(b) - 1;
+          b.addEventListener('updateend', () => this.pump(i));
+        }
+      } catch {
+        return this.fail('Trình duyệt này không phát được luồng H.264. Hãy thử Chrome hoặc Edge.');
+      }
+      this.pump(0);
+      this.pump(1);
+    }, { once: true });
+    video.src = this.url;
+    video.play().catch(e => {
+      if (e.name === 'NotAllowedError') { video.muted = true; video.play().catch(() => {}); over('Bấm vào đây để bật tiếng'); }
+    });
+  }
+  fail(text) { this.dead = true; over(text); }
+  push(i, data) { this.queues[i].push(data); this.pump(i); }
+  pump(i) {
+    const b = this.buffers[i], q = this.queues[i];
+    if (this.dead || !b || b.updating || this.media.readyState !== 'open') return;
+    try {
+      const old = b.buffered.length ? b.buffered.start(0) : Infinity;
+      if (old < video.currentTime - KEEP * 2) return b.remove(0, video.currentTime - KEEP);
+      if (!q.length) return;
+      // Gộp các gói đang chờ thành một lần nạp cho nhẹ.
+      const data = q.length === 1 ? q[0] : new Uint8Array(q.reduce((n, d) => n + d.length, 0));
+      if (q.length > 1) { let at = 0; for (const d of q) { data.set(d, at); at += d.length; } }
+      q.length = 0;
+      b.appendBuffer(data);
+    } catch {
+      again(run, 'Đang kết nối lại…'); // bộ giải mã hỏng thì mở lượt mới
+    }
+  }
+}
+
+function handle(kind, data) {
+  if (kind === 1) {
+    const c = JSON.parse(new TextDecoder().decode(data));
+    if (player) player.dead = true;
+    size = `${c.w}×${c.h}`;
+    target = LEAST;
+    over('Đang mở hình…');
+    player = new Player(c);
+  } else if (kind === 6) over(new TextDecoder().decode(data));
+  else if (player && kind >= 2 && kind <= 5) player.push(kind % 2, data);
+}
+
+/** Cắt dòng byte thành từng gói: loại (1), độ dài (4), nội dung. */
+function splitter() {
+  let parts = [], have = 0;
+  const take = n => {
+    const out = new Uint8Array(n);
+    let at = 0;
+    while (at < n) {
+      const p = parts[0], k = Math.min(p.length, n - at);
+      out.set(p.subarray(0, k), at);
+      at += k;
+      if (k === p.length) parts.shift(); else parts[0] = p.subarray(k);
+    }
+    have -= n;
+    return out;
+  };
+  let head = null;
+  return chunk => {
+    parts.push(chunk);
+    have += chunk.length;
+    for (;;) {
+      if (!head) {
+        if (have < 5) return;
+        head = take(5);
+      }
+      const n = new DataView(head.buffer).getUint32(1);
+      if (have < n) return;
+      const kind = head[0];
+      head = null;
+      handle(kind, take(n));
+    }
+  };
+}
+
+const REFUSED = {
+  403: 'Mã chưa đúng. Xem lại mã trên máy phát.',
+  429: 'Nhập sai nhiều lần. Chờ 30 giây rồi thử lại.',
+  409: 'Đã đủ 4 máy đang xem.',
+};
+let stop = null;
+
+async function connect() {
+  const mine = ++run;
+  if (stop) stop.abort();
+  stop = new AbortController();
+  lastByte = performance.now();
+  try {
+    const r = await fetch('/xem', { method: 'POST', headers: { 'X-Ma': pin }, signal: stop.signal });
+    if (mine !== run) return;
+    if (REFUSED[r.status]) return leave(REFUSED[r.status]);
+    if (r.status === 503) return again(mine, 'Máy phát đang tắt cast. Bật lại là tự xem tiếp.');
+    if (!r.ok) throw 0;
+    store.set('ma', pin);
+    $('gate').hidden = true;
+    $('stage').hidden = false;
+    over('Đang mở hình…');
+    const feed = splitter(), reader = r.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (mine !== run) return;
+      if (done) break;
+      lastByte = performance.now();
+      bytes += value.length;
+      feed(value);
+    }
+  } catch {
+    if (mine !== run) return;
+  }
+  again(mine, 'Mất kết nối với máy phát. Đang thử lại…');
+}
+
+function again(mine, text) {
+  if (mine !== run) return;
+  run++;
+  if (stop) stop.abort();
+  if (player) player.dead = true;
+  $('gate').hidden = true;
+  $('stage').hidden = false;
+  over(text);
+  const next = run;
+  setTimeout(() => { if (next === run) connect(); }, 1500);
+}
+
+function leave(why) {
+  run++;
+  if (stop) stop.abort();
+  if (player) player.dead = true;
+  player = null;
+  video.removeAttribute('src');
+  video.load();
+  if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
+  $('stage').hidden = true;
+  $('gate').hidden = false;
+  $('why').textContent = why || '';
+  $('pin').focus();
+}
+
+/** Giữ hình sát hiện tại: chậm ít thì phát nhanh hơn một chút, chậm nhiều thì nhảy tới. */
+setInterval(() => {
+  const b = video.buffered, n = b.length;
+  if (!n || !player || player.dead) return;
+  const start = b.start(n - 1), end = b.end(n - 1), behind = end - video.currentTime;
+  if (video.currentTime < start || behind > 1.5 || behind < -0.5) video.currentTime = Math.max(start, end - target);
+  else video.playbackRate = behind > target + 0.2 ? 1.1 : behind > target + 0.08 ? 1.04 : 1;
+  if (video.paused && !video.ended) video.play().catch(() => {});
+}, 200);
+// Hụt đệm thì nới ra, êm lâu thì thu lại dần.
+video.addEventListener('waiting', () => { target = Math.min(0.6, target + 0.05); });
+video.addEventListener('playing', () => { if (!video.muted) over(''); });
+video.addEventListener('error', () => { if (player && !player.dead) again(run, 'Đang kết nối lại…'); });
+setInterval(() => { target = Math.max(LEAST, target - 0.02); }, 15000);
+setInterval(() => {
+  if ($('stage').hidden) return;
+  if (performance.now() - lastByte > 6000 && stop && !stop.signal.aborted) return again(run, 'Mất kết nối với máy phát. Đang thử lại…');
+  const b = video.buffered;
+  const behind = b.length ? Math.max(0, b.end(b.length - 1) - video.currentTime) : 0;
+  const n = (v, d) => v.toFixed(d).replace('.', ',');
+  $('info').textContent = player && !player.dead ? `${size}, ${n(bytes * 8 / 1e6, 1)} Mbps, đệm ${n(behind, 2)} giây` : '';
+  bytes = 0;
+}, 1000);
+
+$('form').addEventListener('submit', e => {
+  e.preventDefault();
+  pin = $('pin').value.replace(/\D/g, '');
+  if (pin.length !== 6) { $('why').textContent = 'Mã gồm đúng 6 số.'; return; }
+  $('why').textContent = '';
+  video.muted = false;
+  connect();
+});
+$('over').addEventListener('click', () => {
+  if (video.muted) { video.muted = false; video.play().then(() => over('')).catch(() => { video.muted = true; }); }
+});
+$('vol').addEventListener('input', e => { video.volume = +e.target.value; store.set('tieng', e.target.value); });
+$('out').addEventListener('click', () => leave(''));
+$('full').addEventListener('click', () => document.fullscreenElement ? document.exitFullscreen() : $('box').requestFullscreen());
+$('box').addEventListener('dblclick', () => $('full').click());
+$('pip').hidden = !document.pictureInPictureEnabled;
+$('pip').addEventListener('click', () => (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => {}));
+
+const vol = store.get('tieng');
+if (vol !== null) { $('vol').value = vol; video.volume = +vol; }
+const given = location.hash.slice(1);
+if (given) history.replaceState(null, '', '/');
+$('pin').value = /^\d{6}$/.test(given) ? given : store.get('ma') || '';
+if (!window.MediaSource) {
+  $('why').textContent = 'Trình duyệt này chưa xem được. Hãy dùng Chrome hoặc Edge trên máy tính.';
+  $('go').disabled = true;
+}
+$('go').focus();
+</script>
+</body>
+</html>
