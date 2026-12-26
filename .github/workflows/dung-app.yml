@@ -17,9 +17,41 @@ jobs:
           $p = Start-Process -Wait -PassThru target/release/CastManHinh.exe -ArgumentList '--test','5','gia'
           Get-Content bao-cao-thu.txt
           exit $p.ExitCode
+      - name: Thử app livestream bằng hình vẽ sẵn, ghi ra file
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $p = Start-Process -Wait -PassThru target/release/LivestreamManHinh.exe -ArgumentList '--test','8','gia'
+          Get-Content bao-cao-livestream.txt
+          exit $p.ExitCode
+      - name: Thử phát RTMP và RTMPS tới máy chủ giả lập
+        continue-on-error: true
+        timeout-minutes: 8
+        shell: bash
+        env:
+          MSYS_NO_PATHCONV: 1
+        run: |
+          choco install ffmpeg -y --no-progress > /dev/null
+          ffprobe -v error -show_entries stream=codec_name,profile,width,height -of compact thu-livestream.flv
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout k.pem -out c.pem -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost 2> /dev/null
+          certutil -addstore Root c.pem > /dev/null
+          failed=0
+          for url in rtmp://127.0.0.1:19350/live2 rtmps://localhost:14430/live2; do
+            echo "== $url"
+            rm -f nhan.flv
+            ffmpeg -v error -y -listen 1 -i rtmp://127.0.0.1:19350/live2/thu -c copy nhan.flv &
+            case $url in rtmps*) python .github/may-chu-tls.py & ;; esac
+            sleep 4
+            target/release/LivestreamManHinh.exe --test 8 gia $url || failed=1
+            cat bao-cao-livestream.txt
+            sleep 2
+            ffprobe -v error -count_frames -show_entries stream=codec_name,nb_read_frames -of compact nhan.flv || failed=1
+          done
+          exit $failed
       - uses: actions/upload-artifact@v4
         with:
           name: CastManHinh
           path: |
             target/release/CastManHinh.exe
+            target/release/LivestreamManHinh.exe
             bao-cao-thu.txt

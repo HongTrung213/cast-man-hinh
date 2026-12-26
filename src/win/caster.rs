@@ -17,7 +17,7 @@ use windows::Win32::System::Com::*;
 use windows::Win32::System::Threading::*;
 
 /// Tiếng loopback tới sớm hơn hình 30-50 ms trên máy đã đo. Lùi lại 20 ms.
-const AUDIO_DELAY: u64 = RATE as u64 * 20 / 1000;
+pub const AUDIO_DELAY: u64 = RATE as u64 * 20 / 1000;
 /// Giữ phiên thêm chừng này sau khi máy cuối cùng rời đi, phòng khi trang chỉ tải lại.
 const LINGER: Duration = Duration::from_secs(3);
 /// Màn hình đứng yên một giây thì chỉ còn gửi một phần ba số khung.
@@ -93,16 +93,16 @@ impl Control {
 }
 
 /// Đồng hồ chờ chính xác tới khoảng 0,5 ms; Sleep thường của Windows sai tới 15 ms, tức gần một khung hình.
-struct Pacer(HANDLE);
+pub struct Pacer(HANDLE);
 
 impl Pacer {
-    fn new() -> Self {
+    pub fn new() -> Self {
         unsafe {
             Pacer(CreateWaitableTimerExW(None, None, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS.0).unwrap_or_default())
         }
     }
 
-    fn wait(&self, d: Duration) {
+    pub fn wait(&self, d: Duration) {
         let due = -(d.as_nanos() as i64 / 100);
         if due == 0 {
             return;
@@ -123,7 +123,7 @@ impl Drop for Pacer {
     }
 }
 
-fn first_picture(screen: &mut Screen) -> Result<()> {
+pub fn first_picture(screen: &mut Screen) -> Result<()> {
     let waiting = Instant::now();
     // Màn hình đứng yên thì không có lần vẽ mới nào; chờ nửa giây rồi dùng hình đang có.
     while !screen.is_settled() && !(screen.has_picture() && waiting.elapsed() > Duration::from_millis(500)) {
@@ -195,7 +195,7 @@ fn run(c: &Control, job: &Job, version: u64, clock: &Instant) -> Result<()> {
         if hardware { String::new() } else { "GPU không nén được H.264, đang nén bằng CPU nên sẽ nặng máy.".into() };
     c.failed.store(false, Relaxed);
     *c.encoder.lock().unwrap() = encoder.name.clone();
-    let mut aac = AudioEncoder::new()?;
+    let mut aac = AudioEncoder::new(12_000)?;
     let mut sources = [Source::new(Kind::Speakers), Source::new(Kind::Communications), Source::new(Kind::Microphone)];
     let pacer = Pacer::new();
     let (mut pcm, mut coded) = (vec![], vec![]);
@@ -256,7 +256,7 @@ fn run(c: &Control, job: &Job, version: u64, clock: &Instant) -> Result<()> {
     }
 }
 
-fn explain(e: &windows::core::Error) -> String {
+pub fn explain(e: &windows::core::Error) -> String {
     use windows::Win32::Graphics::Dxgi::*;
     match e.code() {
         DXGI_ERROR_DEVICE_REMOVED | DXGI_ERROR_DEVICE_RESET => "Driver GPU vừa khởi động lại.".into(),

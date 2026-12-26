@@ -3,6 +3,7 @@
 mod audio;
 mod caster;
 mod encoder;
+pub mod live;
 mod pointer;
 mod screen;
 mod selftest;
@@ -11,7 +12,8 @@ mod system;
 use crate::hub::Hub;
 use crate::server::{local_ip, new_pin, Server};
 use crate::settings::{output_size, Settings, QUALITIES};
-use crate::view::{self, Action, Fonts, Model, Rect};
+use crate::canvas::{Fonts, Rect};
+use crate::view::{self, Action, Model};
 use ab_glyph::FontArc;
 use caster::{Control, Job};
 use std::cell::RefCell;
@@ -93,7 +95,7 @@ fn load_fonts() -> Option<Fonts> {
 
 fn make_job(m: &Model) -> Job {
     let q = &QUALITIES[m.settings.quality];
-    Job { screen: m.settings.screen, options: encoder::Options { size: output_size(m.native(), q.half), fps: q.fps, bitrate: q.bitrate } }
+    Job { screen: m.settings.screen, options: encoder::Options { size: output_size(m.native(), q.half), fps: q.fps, bitrate: q.bitrate, live: false } }
 }
 
 unsafe fn run() -> Result<(), String> {
@@ -110,7 +112,7 @@ unsafe fn run() -> Result<(), String> {
         ..Default::default()
     });
     let fonts = Some(load_fonts().ok_or("Không tìm thấy phông Segoe UI hoặc Arial.")?);
-    let text = std::fs::read_to_string(system::data_folder() + r"\settings.txt").unwrap_or_default();
+    let text = std::fs::read_to_string(system::data_folder("CastManHinh") + r"\settings.txt").unwrap_or_default();
     let mut model = Model { settings: Settings::parse(&text), screens: system::screens(), on: true, ..view::sample() };
     if model.settings.screen >= model.screens.len() {
         model.settings.screen = 0;
@@ -128,7 +130,7 @@ unsafe fn run() -> Result<(), String> {
     dark_title_bar(hwnd);
     let app = App { hwnd, model, fonts, scale: 1.0, hits: vec![], icons, server, port, control, sent: 0, ticks: 0 };
     APP.with(|a| *a.borrow_mut() = Some(app));
-    fit_window(hwnd, GetDpiForWindow(hwnd), None);
+    resize(hwnd, GetDpiForWindow(hwnd), None);
     with(|a| {
         a.apply();
         a.save();
@@ -154,7 +156,7 @@ unsafe fn dark_title_bar(hwnd: HWND) {
 }
 
 /// Đặt cỡ cửa sổ theo DPI, thu nhỏ nếu màn hình không đủ cao. Mặc định đặt giữa màn hình.
-unsafe fn fit_window(hwnd: HWND, dpi: u32, at: Option<(i32, i32)>) {
+unsafe fn fit_window(hwnd: HWND, dpi: u32, at: Option<(i32, i32)>, size: (f32, f32), set_scale: impl FnOnce(f32)) {
     let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
     _ = GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut info);
     let work = info.rcWork;
@@ -163,14 +165,34 @@ unsafe fn fit_window(hwnd: HWND, dpi: u32, at: Option<(i32, i32)>) {
     _ = AdjustWindowRectExForDpi(&mut frame, style, false, WINDOW_EX_STYLE(0), dpi);
     let (fw, fh) = (frame.right - frame.left, frame.bottom - frame.top);
     let scale = (dpi as f32 / 96.0)
-        .min((work.right - work.left - fw) as f32 / view::WIDTH)
-        .min((work.bottom - work.top - fh) as f32 / view::HEIGHT)
+        .min((work.right - work.left - fw) as f32 / size.0)
+        .min((work.bottom - work.top - fh) as f32 / size.1)
         .max(0.5);
-    let (w, h) = ((view::WIDTH * scale).round() as i32 + fw, (view::HEIGHT * scale).round() as i32 + fh);
+    let (w, h) = ((size.0 * scale).round() as i32 + fw, (size.1 * scale).round() as i32 + fh);
     let (x, y) = at.unwrap_or(((work.left + work.right - w) / 2, (work.top + work.bottom - h) / 2));
-    with(|a| a.scale = scale);
+    set_scale(scale);
     _ = SetWindowPos(hwnd, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
     _ = InvalidateRect(hwnd, None, false);
+}
+
+unsafe fn resize(hwnd: HWND, dpi: u32, at: Option<(i32, i32)>) {
+    fit_window(hwnd, dpi, at, (view::WIDTH, view::HEIGHT), |scale| _ = with(|a| a.scale = scale));
+}
+
+/// Đưa ảnh đã vẽ lên cửa sổ.
+unsafe fn blit(dc: HDC, map: &mut tiny_skia::Pixmap) {
+    let (w, h) = (map.width() as i32, map.height() as i32);
+    // tiny-skia dùng RGBA, GDI dùng BGRA.
+    map.data_mut().chunks_exact_mut(4).for_each(|p| p.swap(0, 2));
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    SetDIBitsToDevice(dc, 0, 0, w as u32, h as u32, 0, 0, 0, h as u32, map.data().as_ptr() as _, &info, DIB_RGB_COLORS);
 }
 
 fn dot_icon(rgb: u32) -> HICON {
@@ -251,7 +273,7 @@ impl App {
     }
 
     fn save(&self) {
-        let dir = system::data_folder();
+        let dir = system::data_folder("CastManHinh");
         _ = std::fs::create_dir_all(&dir);
         _ = std::fs::write(dir + r"\settings.txt", self.model.settings.serialize());
     }
@@ -316,18 +338,7 @@ impl App {
         };
         let (mut map, hits) = view::render(&self.model, fonts, self.scale);
         self.hits = hits;
-        let (w, h) = (map.width() as i32, map.height() as i32);
-        // tiny-skia dùng RGBA, GDI dùng BGRA.
-        map.data_mut().chunks_exact_mut(4).for_each(|p| p.swap(0, 2));
-        let info = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        SetDIBitsToDevice(dc, 0, 0, w as u32, h as u32, 0, 0, 0, h as u32, map.data().as_ptr() as _, &info, DIB_RGB_COLORS);
+        blit(dc, &mut map);
         _ = EndPaint(self.hwnd, &ps);
     }
 }
@@ -435,7 +446,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM
         },
         WM_DPICHANGED => {
             let r = *(l.0 as *const RECT);
-            fit_window(hwnd, w.0 as u32 & 0xFFFF, Some((r.left, r.top)));
+            resize(hwnd, w.0 as u32 & 0xFFFF, Some((r.left, r.top)));
         }
         // Còn bật cast thì bấm X chỉ ẩn xuống khay.
         WM_CLOSE => match with(|a| a.model.on.then(|| a.hide())) {

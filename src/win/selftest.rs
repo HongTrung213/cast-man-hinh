@@ -17,7 +17,7 @@ use windows::Win32::System::Com::*;
 use windows::Win32::System::ProcessStatus::*;
 use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 
-fn cpu_seconds() -> f64 {
+pub fn cpu_seconds() -> f64 {
     let mut t = [FILETIME::default(); 4];
     let [a, b, kernel, user] = &mut t;
     unsafe { _ = GetProcessTimes(GetCurrentProcess(), a, b, kernel, user) };
@@ -25,7 +25,7 @@ fn cpu_seconds() -> f64 {
     s(kernel) + s(user)
 }
 
-fn ram_mb() -> usize {
+pub fn ram_mb() -> usize {
     let mut m = PROCESS_MEMORY_COUNTERS::default();
     unsafe { _ = GetProcessMemoryInfo(GetCurrentProcess(), &mut m, std::mem::size_of_val(&m) as u32) };
     m.WorkingSetSize >> 20
@@ -81,7 +81,7 @@ fn receive(hub: &Hub, id: u64, seconds: u64, log: &mut String) -> (u32, u32, usi
 
 fn options(native: (u32, u32)) -> Options {
     let q = &QUALITIES[0];
-    Options { size: output_size(native, q.half), fps: q.fps, bitrate: q.bitrate }
+    Options { size: output_size(native, q.half), fps: q.fps, bitrate: q.bitrate, live: false }
 }
 
 fn real(log: &mut String, seconds: u64) -> bool {
@@ -118,7 +118,7 @@ fn fake(log: &mut String, seconds: u64) -> bool {
         let source = s.spawn(|| -> windows::core::Result<String> {
             unsafe { _ = CoInitializeEx(None, COINIT_MULTITHREADED) };
             let (mut encoder, hardware) = VideoEncoder::new(None, &o)?;
-            let mut aac = AudioEncoder::new()?;
+            let mut aac = AudioEncoder::new(12_000)?;
             let mut sender = Sender::new(&hub, &o, Duration::from_secs(5));
             let (w, h) = (o.size.0 as usize, o.size.1 as usize);
             let start = Instant::now();

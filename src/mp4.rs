@@ -49,10 +49,14 @@ fn init(scale: u32, size: (u32, u32), handler: &[u8; 4], media_header: Vec<u8>, 
     [ftyp, boxed(b"moov", &[&mvhd, &trak, &mvex])].concat()
 }
 
+/// AVCDecoderConfigurationRecord: thông số mà bộ giải mã cần trước khung đầu tiên. FLV và MP4 dùng chung dạng này.
+pub fn decoder_config(sps: &[u8], pps: &[u8]) -> Vec<u8> {
+    let (s, p) = ((sps.len() as u16).to_be_bytes(), (pps.len() as u16).to_be_bytes());
+    [&[1, sps[1], sps[2], sps[3], 0xFF, 0xE1], &s[..], sps, &[1], &p, pps].concat()
+}
+
 pub fn video_init(sps: &[u8], pps: &[u8], size: (u32, u32)) -> Vec<u8> {
-    let avcc = boxed(b"avcC", &[
-        &[1, sps[1], sps[2], sps[3], 0xFF, 0xE1], &(sps.len() as u16).to_be_bytes(), sps, &[1], &(pps.len() as u16).to_be_bytes(), pps,
-    ]);
+    let avcc = boxed(b"avcC", &[&decoder_config(sps, pps)]);
     let entry = boxed(b"avc1", &[
         &[0, 0, 0, 0, 0, 0, 0, 1], &[0; 16], &(size.0 as u16).to_be_bytes(), &(size.1 as u16).to_be_bytes(),
         &u32s(&[0x48_0000, 0x48_0000, 0]), &[0, 1], &[0; 32], &[0, 0x18, 0xFF, 0xFF], &avcc,

@@ -20,6 +20,8 @@ pub struct Options {
     pub fps: u32,
     /// Mbps
     pub bitrate: u32,
+    /// Phát lên nền tảng: tốc độ cố định và cứ 2 giây có một khung đầy đủ, như YouTube, Facebook, Twitch yêu cầu.
+    pub live: bool,
 }
 
 /// Một khung đã nén.
@@ -221,12 +223,13 @@ impl VideoEncoder {
             let tune = |key: &GUID, v: VARIANT| codec.as_ref().is_some_and(|c| c.SetValue(key, &v).is_ok());
             let bits = o.bitrate * 1_000_000;
             tune(&CODECAPI_AVLowLatencyMode, true.into());
-            tune(&CODECAPI_AVEncCommonRateControlMode, (eAVEncCommonRateControlMode_PeakConstrainedVBR.0 as u32).into());
+            let mode = if o.live { eAVEncCommonRateControlMode_CBR } else { eAVEncCommonRateControlMode_PeakConstrainedVBR };
+            tune(&CODECAPI_AVEncCommonRateControlMode, (mode.0 as u32).into());
             tune(&CODECAPI_AVEncCommonMeanBitRate, bits.into());
             tune(&CODECAPI_AVEncCommonMaxBitRate, (bits / 4 * 5).into());
             tune(&CODECAPI_AVEncMPVDefaultBPictureCount, 0u32.into());
-            // Khung hình đầy đủ được chèn khi có máy vào xem; nhịp 4 giây này chỉ để phòng hờ.
-            tune(&CODECAPI_AVEncMPVGOPSize, (o.fps * 4).into());
+            // Khi cast, khung hình đầy đủ được chèn lúc có máy vào xem; nhịp 4 giây chỉ để phòng hờ.
+            tune(&CODECAPI_AVEncMPVGOPSize, (o.fps * if o.live { 2 } else { 4 }).into());
 
             let coded = video_type(o, &MFVideoFormat_H264)?;
             coded.SetUINT32(&MF_MT_AVG_BITRATE, bits)?;
@@ -372,11 +375,12 @@ pub struct AudioEncoder {
 }
 
 impl AudioEncoder {
-    pub fn new() -> Result<Self> {
+    /// `bytes_per_second`: Windows chỉ nhận 12000, 16000, 20000 hoặc 24000 (96 đến 192 kbps).
+    pub fn new(bytes_per_second: u32) -> Result<Self> {
         unsafe {
             let mft: IMFTransform = CoCreateInstance(&AACMFTEncoder, None, CLSCTX_ALL)?;
             mft.SetInputType(0, &audio_type(&MFAudioFormat_PCM, RATE as u32 * 4, 4)?, 0)?;
-            mft.SetOutputType(0, &audio_type(&MFAudioFormat_AAC, 12_000, 1)?, 0)?;
+            mft.SetOutputType(0, &audio_type(&MFAudioFormat_AAC, bytes_per_second, 1)?, 0)?;
             mft.ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0)?;
             mft.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0)?;
             Ok(AudioEncoder { mft })

@@ -102,6 +102,8 @@ pub struct Screen {
     out: (u32, u32),
     fps: u32,
     pub show_cursor: bool,
+    /// Vùng đặt hình (trái, trên, phải, dưới) trong khung ra, quanh nó là viền đen. None thì kéo kín khung.
+    pub area: Option<(i32, i32, i32, i32)>,
     /// Số lần màn hình thật sự được vẽ lại kể từ lúc mở.
     presents: u32,
 }
@@ -118,7 +120,7 @@ impl Screen {
         let video = d3d.device.cast()?;
         let video_context = d3d.context.cast()?;
         Ok(Screen {
-            d3d, video, video_context, duplication: None, converter: None, pointer: None, cursor: None, cursor_pos: None, out, fps, show_cursor, presents: 0,
+            d3d, video, video_context, duplication: None, converter: None, pointer: None, cursor: None, cursor_pos: None, out, fps, show_cursor, area: None, presents: 0,
         })
     }
 
@@ -205,6 +207,12 @@ impl Screen {
             ctx.VideoProcessorSetStreamAutoProcessingMode(&processor, 0, false);
             ctx.VideoProcessorSetStreamFrameFormat(&processor, 0, D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE);
             ctx.VideoProcessorSetOutputColorSpace(&processor, &bt709);
+            if let Some((left, top, right, bottom)) = self.area {
+                let mut black = D3D11_VIDEO_COLOR::default();
+                black.Anonymous.YCbCr = D3D11_VIDEO_COLOR_YCbCrA { Y: 16.0 / 255.0, Cb: 0.5, Cr: 0.5, A: 1.0 };
+                ctx.VideoProcessorSetOutputBackgroundColor(&processor, true, &black);
+                ctx.VideoProcessorSetStreamDestRect(&processor, 0, true, Some(&RECT { left, top, right, bottom }));
+            }
             Ok(Converter { enumerator, processor, source, source_view, composed: None, size })
         }
     }

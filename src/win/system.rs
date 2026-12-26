@@ -75,6 +75,7 @@ fn known_folder(id: &windows::core::GUID) -> Option<String> {
     }
 }
 
-pub fn data_folder() -> String {
-    known_folder(&FOLDERID_LocalAppData).unwrap_or_else(|| ".".into()) + r"\CastManHinh"
+/// Thư mục lưu cài đặt của từng app.
+pub fn data_folder(app: &str) -> String {
+    known_folder(&FOLDERID_LocalAppData).unwrap_or_else(|| ".".into()) + "\\" + app
 }
