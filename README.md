@@ -4,7 +4,7 @@
 
 ![Cửa sổ app](anh/app.png)
 
-## Cách dùng
+## App cast: cách dùng
 
 1. **Máy phát:** mở `CastManHinh.exe`. Lần đầu Windows hỏi tường lửa thì chọn cho phép ở mạng **Private**. File chưa có chữ ký số nên có thể hiện cảnh báo SmartScreen: chọn "More info" rồi "Run anyway".
 2. **Máy thu:** mở trình duyệt, vào địa chỉ đang hiện trên app (ví dụ `192.168.1.20:8720`), nhập mã 6 số rồi bấm **Xem**.
@@ -12,6 +12,31 @@
 Máy cắm dây và máy Wi-Fi vẫn thấy nhau nếu chung một bộ phát. Lần sau trang tự nhớ mã. Bấm **Cửa sổ nổi** để hình thu nhỏ nằm trên các cửa sổ khác.
 
 Bấm X thì app ẩn xuống khay và vẫn cast được. Muốn thoát hẳn: chuột phải biểu tượng ở khay, chọn **Thoát**.
+
+## App livestream: phát lên YouTube, Facebook, Twitch
+
+`LivestreamManHinh.exe` là app riêng, dùng chung phần chụp và nén với app cast. Hai app không ảnh hưởng nhau.
+
+![Cửa sổ app livestream](anh/livestream.png)
+
+1. Chọn nền tảng, bấm **Mở trang …**, chép **khóa stream** (stream key) ở đó.
+2. Quay lại app, bấm **Dán khóa**. App không hiện khóa ra màn hình, và lưu khóa đã mã hóa bằng tài khoản Windows của bạn.
+3. Bấm **Bắt đầu phát**. Tên buổi phát và ai được xem thì chỉnh trên trang của nền tảng.
+
+| Chất lượng | Hình | Tốc độ gửi |
+|---|---|---|
+| Nhẹ (mặc định) | 1280×720, 30 hình/giây | 4 Mbps |
+| Nét | 1920×1080, 30 hình/giây | 6 Mbps |
+| Mượt | 1920×1080, 60 hình/giây | 9 Mbps, riêng Twitch 6 |
+
+- Máy bạn chỉ gửi một luồng, dù bao nhiêu người xem.
+- Micro mặc định **tắt**. Tiếng máy, micro và con trỏ đổi được ngay khi đang phát.
+- Người xem thấy toàn bộ màn hình đã chọn, kể cả thông báo hiện lên.
+- Rớt mạng thì app tự nối lại trong khoảng 5 phút. Mạng tải lên không kịp thì app bỏ bớt hình và báo.
+- Luồng được mã hóa trên đường truyền (RTMPS).
+- Đang phát mà bấm X thì app ẩn xuống khay và vẫn phát.
+
+Tự kiểm tra mà không lên sóng: `LivestreamManHinh.exe --test 10` ghi `bao-cao-livestream.txt` và `thu-livestream.flv` (mở bằng VLC).
 
 ## Vì sao nhẹ cho máy phát
 
@@ -48,6 +73,7 @@ App tự cast cho chính nó 10 giây, ghi `bao-cao-thu.txt` (tên bộ nén, CP
 
 - Đã thử: trang xem trên Chrome với luồng H.264/AAC mẫu, nối lại khi mất kết nối, mã kết nối, cửa sổ app trong Wine.
 - **Chưa thử trên Windows thật:** chụp màn hình, nén bằng NVENC, thu tiếng máy và micro.
+- App livestream: đã phát thử hình vẽ sẵn bằng RTMP và RTMPS tới máy chủ giả lập trên Windows của GitHub, nhận đủ khung. **Chưa thử:** phát thật lên YouTube, Facebook, Twitch, và chụp màn hình ở app này.
 
 ## Mã nguồn
 
@@ -59,6 +85,8 @@ App tự cast cho chính nó 10 giây, ghi `bao-cao-thu.txt` (tên bộ nén, CP
 | `src/win/caster.rs` | Vòng lặp chụp, nén, gửi |
 | `src/win/encoder.rs`, `screen.rs`, `audio.rs` | Nén, lấy hình, thu tiếng |
 | `src/view.rs`, `src/win/mod.rs` | Giao diện, cửa sổ, khay |
+| `src/live/` | App livestream: RTMP, FLV, hàng đợi, giao diện |
+| `src/win/live/` | App livestream: vòng lặp chụp và gửi, cửa sổ, khay |
 
 Phần chụp màn hình, con trỏ và thu tiếng lấy từ [quay-man-hinh](https://github.com/HongTrung213/quay-man-hinh).
 
