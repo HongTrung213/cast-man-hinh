@@ -60,7 +60,7 @@ class MainActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         store = Store(this)
-        val page = column()
+        val page = column().apply { setPadding(dp(16), dp(8), dp(16), dp(8)) }
         page.addView(text("Điện thoại lên máy tính", 22f, bold = true), wide(top = 8, bottom = 12))
         status = column().apply { background = round(CARD, 12); setPadding(dp(16), dp(16), dp(16), dp(16)) }
         pcs = column()
@@ -71,7 +71,7 @@ class MainActivity : Activity() {
         scroll.setOnApplyWindowInsetsListener { v, i ->
             val (l, t, r, b) = if (Build.VERSION.SDK_INT >= 30) i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()).run { listOf(left, top, right, bottom) }
             else @Suppress("DEPRECATION") listOf(i.systemWindowInsetLeft, i.systemWindowInsetTop, i.systemWindowInsetRight, i.systemWindowInsetBottom)
-            v.setPadding(l + dp(16), t + dp(8), r + dp(16), b + dp(8))
+            v.setPadding(l, t, r, b)
             i
         }
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)

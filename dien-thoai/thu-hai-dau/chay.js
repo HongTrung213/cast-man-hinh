@@ -73,8 +73,9 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
     adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0');
     adb('shell', 'settings', 'put', 'system', 'user_rotation', '1');
     await page.waitForFunction(() => canvas.width > canvas.height, null, { timeout: 15000 });
-    await sleep(1500);
+    await sleep(4000);
     await pcShot('xoay-ngang');
+    phoneShot('xoay-ngang');
     adb('shell', 'settings', 'put', 'system', 'user_rotation', '0');
     await page.waitForFunction(() => canvas.width < canvas.height, null, { timeout: 15000 });
     console.log('ĐẠT xoay màn hình');
