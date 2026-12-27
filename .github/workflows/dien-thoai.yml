@@ -58,4 +58,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true
-        with: { name: anh-chay-thu-${{ matrix.api }}, path: dien-thoai/thu-hai-dau/ket-qua, retention-days: 3 }
+        with:
+          name: anh-chay-thu-${{ matrix.api }}
+          path: dien-thoai/thu-hai-dau/ket-qua
+          retention-days: 3
