@@ -39,6 +39,23 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
   page.on('pageerror', e => console.log('trang lỗi:', e.message));
   const pcShot = name => page.screenshot({ path: `${OUT}/${++n}-pc-${name}.png` });
   const info = () => page.textContent('#info');
+  /** Hình trên máy tính phải trùng ảnh chụp trên điện thoại, chứ không phải một khung cũ. */
+  async function same(name) {
+    let diff;
+    for (let i = 0; i < 3; i++) {
+      const shot = execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26, timeout: 30000 }).toString('base64');
+      diff = await page.evaluate(async b64 => {
+        const img = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob());
+        const small = src => { const c = new OffscreenCanvas(90, 90).getContext('2d'); c.drawImage(src, 0, 0, 90, 90); return c.getImageData(0, 9, 90, 81).data; };
+        const a = small(img), b = small(document.querySelector('#canvas'));
+        return a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0) / a.length;
+      }, shot);
+      if (diff < 6) break;
+      await sleep(1000);
+    }
+    console.log((diff < 6 ? 'ĐẠT' : 'HỎNG') + ` hình khớp điện thoại (${name}), lệch ${diff.toFixed(1)}/255`);
+    if (diff >= 6) { await pcShot('lech-' + name); phoneShot('lech-' + name); process.exitCode = 1; }
+  }
   try {
     await page.goto(url);
     adb('shell', 'am', 'start', '-n', 'vn.castmanhinh.dienthoai/.MainActivity');
@@ -57,15 +74,20 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
     await page.waitForSelector('#canvas:not([hidden])', { timeout: 30000 });
     await sleep(2500);
     await pcShot('bluetooth');
+    await same('bluetooth');
     console.log('ĐẠT chiếu qua Bluetooth:', await info());
 
     adb('forward', 'tcp:8730', 'tcp:8730');
     await page.waitForFunction(() => document.querySelector('#status').textContent.includes('Wi-Fi'), null, { timeout: 30000 });
     adb('shell', 'am', 'start', '-a', 'android.settings.SETTINGS');
     for (let i = 0; i < 6; i++) { adb('shell', 'input', 'swipe', '300', '900', '300', i % 2 ? '1300' : '300', '300'); }
-    await sleep(1000);
+    await sleep(5000);
     await pcShot('wifi');
-    phoneShot('cung-luc');
+    await same('wifi');
+    // Vuốt dồn dập cho đường truyền nghẽn, rồi dừng.
+    for (let i = 0; i < 25; i++) adb('shell', 'input', 'swipe', '300', '900', '300', i % 2 ? '1500' : '300', '80');
+    await sleep(2500);
+    await same('sau khi vuot nhanh');
     const wifi = await info();
     if (!/Wi-Fi/.test(wifi)) throw Error('chưa sang Wi-Fi: ' + wifi);
     console.log('ĐẠT chuyển sang Wi-Fi giữa chừng:', wifi);
@@ -75,7 +97,7 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
     await page.waitForFunction(() => canvas.width > canvas.height, null, { timeout: 15000 });
     await sleep(4000);
     await pcShot('xoay-ngang');
-    phoneShot('xoay-ngang');
+    await same('xoay ngang');
     adb('shell', 'settings', 'put', 'system', 'user_rotation', '0');
     await page.waitForFunction(() => canvas.width < canvas.height, null, { timeout: 15000 });
     console.log('ĐẠT xoay màn hình');
@@ -108,7 +130,7 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
     adb('shell', 'input', 'swipe', '300', '1200', '300', '500', '300');
     await sleep(800);
     phoneShot('cuon-xuong');
-    await tap(/^Chiếu cả tiếng$/);
+    await tap(/^Chiếu cả tiếng/);
     adb('shell', 'input', 'swipe', '300', '500', '300', '1400', '300');
     await tap(/^Chiếu màn hình$/);
     await tap(/^(Start now|Start|Share screen|Start sharing)$/i);

@@ -58,7 +58,8 @@ class Caster(
     private var bitrate = 0
     private var paused = false
     private var slowedAt = 0L
-    private var lastOutput = 0L
+    private var stale = false
+    private var resumedAt = 0L
 
     private fun nowUs() = SystemClock.elapsedRealtimeNanos() / 1000
 
@@ -120,6 +121,7 @@ class Caster(
         surface = null
         flying.clear()
         paused = false
+        stale = false
     }
 
     /** Dựng lại bộ nén theo hướng xoay và đường truyền hiện tại. */
@@ -186,7 +188,6 @@ class Caster(
         // Android 14 trở lên chỉ cho tạo màn hình ảo một lần cho mỗi lượt xin phép, nên về sau chỉ đổi cỡ.
         display?.apply { resize(w, h, dpi); surface = s }
             ?: run { display = projection.createVirtualDisplay("cast", w, h, dpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, s, null, handler) }
-        lastOutput = nowUs()
     }
 
     private fun output(c: MediaCodec, i: Int, info: MediaCodec.BufferInfo) {
@@ -202,7 +203,6 @@ class Caster(
         val head = if (key && !startsWithSps(data)) header else ByteArray(0)
         val pts = max(nowUs(), lastPts + 1)
         lastPts = pts
-        lastOutput = pts
         val packet = ByteBuffer.allocate(10 + head.size + data.size).put(VIDEO.toByte()).put(if (key) 1 else 0).putLong(pts).put(head).put(data)
         current?.media(packet.array())
         flying.addLast(pts)
@@ -232,12 +232,13 @@ class Caster(
         } else if (paused && late < limit / 3) {
             paused = false
             set(MediaCodec.PARAMETER_KEY_SUSPEND, 0)
-            // Khung bị bỏ lúc tạm ngừng có thể là khung cuối. Không có khung mới thì ép vẽ lại một lần.
-            val before = lastOutput
-            val s = surface
-            handler.postDelayed({
-                if (running && !paused && s != null && s === surface && lastOutput == before) display?.apply { surface = null; surface = s }
-            }, 250)
+            resumedAt = now
+            stale = true
+        } else if (stale && !paused && now - resumedAt > 300_000) {
+            // Khung bị bỏ lúc tạm ngừng có thể là khung cuối, và bộ nén chỉ lặp lại khung cũ hơn.
+            // Gỡ rồi gắn lại surface buộc Android vẽ lại nguyên màn hình.
+            stale = false
+            surface?.let { s -> display?.apply { surface = null; surface = s } }
         } else if (!paused && bitrate < target && now - slowedAt > 3_000_000) {
             bitrate = min(target, bitrate * 115 / 100)
             set(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, bitrate)
