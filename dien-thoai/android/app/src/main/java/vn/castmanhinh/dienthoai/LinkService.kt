@@ -250,7 +250,7 @@ class LinkService : Service() {
                 try {
                     pipe.writer.to.write(MAGIC)
                     pipe.writer.send(byteArrayOf(JSON.toByte()) + hello("hello").toByteArray())
-                    waiting = pc?.key.isNullOrEmpty()
+                    waiting = true // máy đã quen thì trả lời ngay
                     refresh()
                     val answer = JSONObject(pipe.reader.next().drop(1).toByteArray().decodeToString())
                     waiting = false

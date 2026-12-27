@@ -4,9 +4,10 @@ use crate::core::{Core, Host};
 use crate::link::{Pipe, Reader, Writer};
 use crate::store::Store;
 use crate::web::{self, Web};
-use std::io::{Error, Read, Result, Write};
+use std::io::{Error, ErrorKind, Read, Result, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use windows::core::{w, GUID, HSTRING, PCWSTR, PWSTR};
@@ -145,12 +146,27 @@ fn computer_name() -> String {
 
 // ---- Bluetooth ----
 
-/// Socket đóng khi không còn ai giữ. `shutdown` thì gọi được từ luồng khác để đánh thức `recv`.
-struct Radio(SOCKET);
+/// Socket Bluetooth, đóng đúng một lần. Đóng từ luồng khác sẽ đánh thức `recv` đang chờ, điều mà
+/// `shutdown` không bảo đảm với RFCOMM.
+struct Radio(SOCKET, AtomicBool);
+
+impl Radio {
+    fn close(&self) {
+        if !self.1.swap(true, Relaxed) {
+            unsafe {
+                shutdown(self.0, SD_BOTH);
+                closesocket(self.0);
+            }
+        }
+    }
+    fn open(&self) -> Result<SOCKET> {
+        if self.1.load(Relaxed) { Err(ErrorKind::NotConnected.into()) } else { Ok(self.0) }
+    }
+}
 
 impl Drop for Radio {
     fn drop(&mut self) {
-        unsafe { closesocket(self.0) };
+        self.close();
     }
 }
 
@@ -162,14 +178,14 @@ struct Half(Arc<Radio>);
 
 impl Read for Half {
     fn read(&mut self, buf: &mut [u8]) -> Result<usize> {
-        let n = unsafe { recv(self.0 .0, buf, SEND_RECV_FLAGS(0)) };
+        let n = unsafe { recv(self.0.open()?, buf, SEND_RECV_FLAGS(0)) };
         if n < 0 { Err(failed()) } else { Ok(n as usize) }
     }
 }
 
 impl Write for Half {
     fn write(&mut self, buf: &[u8]) -> Result<usize> {
-        let n = unsafe { send(self.0 .0, buf, SEND_RECV_FLAGS(0)) };
+        let n = unsafe { send(self.0.open()?, buf, SEND_RECV_FLAGS(0)) };
         if n < 0 { Err(failed()) } else { Ok(n as usize) }
     }
     fn flush(&mut self) -> Result<()> {
@@ -191,7 +207,7 @@ fn has_radio() -> bool {
 /// Mở cổng RFCOMM và khai báo dịch vụ để điện thoại tìm thấy theo mã `SERVICE`.
 fn listen() -> Result<Radio> {
     unsafe {
-        let s = Radio(socket(AF_BTH as i32, SOCK_STREAM, BTHPROTO_RFCOMM as i32).map_err(|_| failed())?);
+        let s = Radio(socket(AF_BTH as i32, SOCK_STREAM, BTHPROTO_RFCOMM as i32).map_err(|_| failed())?, AtomicBool::new(false));
         // Bắt buộc đã ghép đôi và mã hóa ở tầng Bluetooth.
         for option in [SO_BTH_AUTHENTICATE, SO_BTH_ENCRYPT] {
             if setsockopt(s.0, SOL_RFCOMM as i32, option as i32, Some(&1u32.to_ne_bytes())) != 0 {
@@ -235,13 +251,13 @@ fn accept_one(l: &Radio) -> Result<(Pipe, String)> {
         let mut from = SOCKADDR_BTH::default();
         let mut size = std::mem::size_of::<SOCKADDR_BTH>() as i32;
         let s = accept(l.0, Some(&mut from as *mut _ as *mut SOCKADDR), Some(&mut size)).map_err(|_| failed())?;
-        let s = Arc::new(Radio(s));
+        let s = Arc::new(Radio(s, AtomicBool::new(false)));
         let address = from.btAddr;
         let held = s.clone();
         let pipe = Pipe {
             reader: Reader { from: Box::new(std::io::BufReader::with_capacity(16 << 10, Half(s.clone()))), cipher: None },
             writer: Writer { to: Box::new(Half(s)), cipher: None },
-            close: Box::new(move || _ = shutdown(held.0, SD_BOTH)),
+            close: Box::new(move || held.close()),
         };
         Ok((pipe, format!("{address:012x}")))
     }

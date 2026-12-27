@@ -5,10 +5,10 @@ const { spawn, execFileSync } = require('child_process');
 const fs = require('fs');
 const OUT = 'ket-qua';
 fs.mkdirSync(OUT, { recursive: true });
-const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1 << 26 });
+const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1 << 26, timeout: 60000 });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let n = 0;
-const phoneShot = name => fs.writeFileSync(`${OUT}/${++n}-dt-${name}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }));
+const phoneShot = name => fs.writeFileSync(`${OUT}/${++n}-dt-${name}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26, timeout: 30000 }));
 
 /** Tâm của phần tử có chữ khớp, hoặc null. */
 function find(re) {
@@ -27,6 +27,8 @@ async function until(what, f, ms = 40000) {
 async function tap(re) { const p = await until(String(re), () => find(re)); adb('shell', 'input', 'tap', ...p.map(String)); await sleep(500); }
 
 (async () => {
+  setTimeout(() => { console.log('HỎNG quá 6 phút'); process.exit(1); }, 360000).unref();
+  console.log('máy ảo đã sẵn sàng', new Date().toISOString());
   adb('install', '-r', '-g', process.argv[2]);
   adb('shell', 'settings', 'put', 'global', 'device_name', 'May_ao');
   const app = spawn(process.argv[3], ['du-lieu'], { stdio: ['ignore', 'pipe', 'inherit'] });
