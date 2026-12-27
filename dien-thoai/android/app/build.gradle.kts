@@ -25,9 +25,8 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            // Không rút gọn mã: bản phát hành giống hệt mã đã chạy thử trên máy ảo.
+            isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")
         }
     }
