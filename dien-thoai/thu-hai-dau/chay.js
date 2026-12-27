@@ -89,9 +89,9 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
     await page.setInputFiles('#chooser', { name: 'Ảnh thử.bin', mimeType: 'application/octet-stream', buffer: big });
     await until('tệp tới điện thoại', () => adb('shell', 'ls -l "/sdcard/Download/Từ máy tính/" 2>/dev/null || true').includes('30000000'));
     const uri = 'content://media/external/downloads/' + /_id=(\d+)/.exec(adb('shell', 'content query --uri content://media/external/downloads --projection _id:_size --where "_size=30000000"'))[1];
-    await page.waitForSelector('text=Gửi tới May_ao', { timeout: 20000 });
+    await page.waitForSelector('text=/^Gửi tới May_ao/', { timeout: 20000 });
     adb('shell', 'am', 'start', '-n', 'vn.castmanhinh.dienthoai/.ShareActivity', '-a', 'android.intent.action.SEND', '-t', 'application/octet-stream', '--eu', 'android.intent.extra.STREAM', uri);
-    await page.waitForSelector('text=Nhận từ May_ao', { timeout: 30000 });
+    await page.waitForSelector('text=/^Nhận từ May_ao/', { timeout: 30000 });
     const back = fs.readdirSync('du-lieu/nhan');
     if (back.length !== 1 || !fs.readFileSync('du-lieu/nhan/' + back[0]).equals(big)) throw Error('tệp về không khớp: ' + back);
     await pcShot('tep');
