@@ -133,6 +133,12 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
     process.exitCode = 1;
   }
   fs.writeFileSync(`${OUT}/logcat.txt`, adb('logcat', '-d', '-v', 'time', '*:W', 'cast:V'));
+  // Ghép mọi ảnh thành một tấm và in ra nhật ký, phòng khi không lưu được artifact.
+  const sheet = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  await sheet.setContent('<body style="margin:0;display:flex;flex-wrap:wrap;gap:6px;background:#555">' + fs.readdirSync(OUT).filter(f => f.endsWith('.png'))
+    .sort((a, b) => parseInt(a) - parseInt(b)).map(f => `<img style="height:440px" src="data:image/png;base64,${fs.readFileSync(`${OUT}/${f}`, 'base64')}">`).join(''));
+  const jpg = (await sheet.screenshot({ type: 'jpeg', quality: 60, fullPage: true })).toString('base64');
+  for (let i = 0; i < jpg.length; i += 4000) console.log('ANH:' + jpg.slice(i, i + 4000));
   await browser.close();
   app.kill();
 })();

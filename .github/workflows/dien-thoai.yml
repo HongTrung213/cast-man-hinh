@@ -38,23 +38,24 @@ jobs:
           (cd dien-thoai/pc && cargo build) &
           (cd dien-thoai/android && ./gradlew testDebugUnitTest assembleDebug --console=plain -q)
           wait %1
-      - name: Mở máy ảo Android
+      - run: npm install --silent --no-save playwright-core@1.55
+        working-directory: dien-thoai/thu-hai-dau
+      - name: Cho phép tăng tốc máy ảo
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          export PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools
-          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
-          yes | sdkmanager emulator platform-tools "$image" > /dev/null
-          echo no | avdmanager create avd -n may -k "$image" -d pixel_5
-          nohup emulator -avd may -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > emulator.txt 2>&1 &
-          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
-          adb shell input keyevent 82
-          sleep 15
-      - name: Nối hai app với nhau
-        working-directory: dien-thoai/thu-hai-dau
-        run: |
-          npm install --silent --no-save playwright-core@1.55
-          PATH=$PATH:$ANDROID_HOME/platform-tools node chay.js ../android/app/build/outputs/apk/debug/app-debug.apk ../pc/target/debug/DienThoaiLenMay
+      - name: Nối hai app với nhau trên máy ảo
+        uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 15
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          ram-size: 3072M
+          disable-animations: true
+          working-directory: dien-thoai/thu-hai-dau
+          script: node chay.js ../android/app/build/outputs/apk/debug/app-debug.apk ../pc/target/debug/DienThoaiLenMay
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true
