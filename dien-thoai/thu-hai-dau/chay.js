@@ -1,0 +1,138 @@
+// Chạy app Android thật trên máy ảo, nối với app máy tính thật (bản Linux), bấm như người dùng.
+// Bluetooth được thay bằng TCP vì máy ảo không có sóng Bluetooth; mọi phần còn lại là thật.
+const { chromium } = require('playwright-core');
+const { spawn, execFileSync } = require('child_process');
+const fs = require('fs');
+const OUT = 'ket-qua';
+fs.mkdirSync(OUT, { recursive: true });
+const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1 << 26 });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let n = 0;
+const phoneShot = name => fs.writeFileSync(`${OUT}/${++n}-dt-${name}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }));
+
+/** Tâm của phần tử có chữ khớp, hoặc null. */
+function find(re) {
+  let xml = '';
+  try { adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml'); xml = adb('shell', 'cat', '/sdcard/ui.xml'); } catch { return null; }
+  for (const m of xml.matchAll(/<node [^>]*>/g)) {
+    const text = /text="([^"]*)"/.exec(m[0])[1], b = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(m[0]);
+    if (re.test(text)) return [(+b[1] + +b[3]) >> 1, (+b[2] + +b[4]) >> 1];
+  }
+  return null;
+}
+async function until(what, f, ms = 40000) {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(400)) { const v = await f(); if (v) return v; }
+  throw Error('không thấy: ' + what);
+}
+async function tap(re) { const p = await until(String(re), () => find(re)); adb('shell', 'input', 'tap', ...p.map(String)); await sleep(500); }
+
+(async () => {
+  adb('install', '-r', '-g', process.argv[2]);
+  adb('shell', 'settings', 'put', 'global', 'device_name', 'May_ao');
+  const app = spawn(process.argv[3], ['du-lieu'], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const url = await new Promise(r => app.stdout.once('data', d => r(String(d).split('\n')[0])));
+  const browser = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+  const page = await browser.newPage({ viewport: { width: 1040, height: 760 } });
+  page.on('console', m => console.log('trang:', m.text()));
+  page.on('pageerror', e => console.log('trang lỗi:', e.message));
+  const pcShot = name => page.screenshot({ path: `${OUT}/${++n}-pc-${name}.png` });
+  const info = () => page.textContent('#info');
+  try {
+    await page.goto(url);
+    adb('shell', 'am', 'start', '-n', 'vn.castmanhinh.dienthoai/.MainActivity');
+    await until('app', () => find(/^Chưa kết nối$/));
+    phoneShot('mo-app');
+    await tap(/^Nối$/);
+    await page.click('button:text-is("Cho phép")', { timeout: 30000 });
+    await until('nối', () => find(/^Đã nối với/));
+    phoneShot('da-noi');
+    console.log('ĐẠT ghép nối');
+
+    // Chưa mở đường Wi-Fi nên lượt đầu đi hết qua "Bluetooth".
+    await tap(/^Chiếu màn hình$/);
+    phoneShot('xin-phep');
+    await tap(/^(Start now|Start|Share screen|Start sharing)$/i);
+    await page.waitForSelector('#canvas:not([hidden])', { timeout: 30000 });
+    await sleep(2500);
+    await pcShot('bluetooth');
+    console.log('ĐẠT chiếu qua Bluetooth:', await info());
+
+    adb('forward', 'tcp:8730', 'tcp:8730');
+    await page.waitForFunction(() => document.querySelector('#status').textContent.includes('Wi-Fi'), null, { timeout: 30000 });
+    adb('shell', 'am', 'start', '-a', 'android.settings.SETTINGS');
+    for (let i = 0; i < 6; i++) { adb('shell', 'input', 'swipe', '300', '900', '300', i % 2 ? '1300' : '300', '300'); }
+    await sleep(1000);
+    await pcShot('wifi');
+    phoneShot('cung-luc');
+    const wifi = await info();
+    if (!/Wi-Fi/.test(wifi)) throw Error('chưa sang Wi-Fi: ' + wifi);
+    console.log('ĐẠT chuyển sang Wi-Fi giữa chừng:', wifi);
+
+    adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0');
+    adb('shell', 'settings', 'put', 'system', 'user_rotation', '1');
+    await page.waitForFunction(() => canvas.width > canvas.height, null, { timeout: 15000 });
+    await sleep(1500);
+    await pcShot('xoay-ngang');
+    adb('shell', 'settings', 'put', 'system', 'user_rotation', '0');
+    await page.waitForFunction(() => canvas.width < canvas.height, null, { timeout: 15000 });
+    console.log('ĐẠT xoay màn hình');
+
+    // Trang mở lại khi màn hình điện thoại đứng yên vẫn phải có hình.
+    await sleep(3000);
+    await page.reload();
+    await page.waitForSelector('#canvas:not([hidden])', { timeout: 10000 });
+    console.log('ĐẠT mở lại cửa sổ');
+
+    const big = Buffer.alloc(30e6, 'du lieu thu ');
+    await page.setInputFiles('#chooser', { name: 'Ảnh thử.bin', mimeType: 'application/octet-stream', buffer: big });
+    await until('tệp tới điện thoại', () => adb('shell', 'ls -l "/sdcard/Download/Từ máy tính/" 2>/dev/null || true').includes('30000000'));
+    const uri = 'content://media/external/downloads/' + /_id=(\d+)/.exec(adb('shell', 'content query --uri content://media/external/downloads --projection _id:_size --where "_size=30000000"'))[1];
+    await page.waitForSelector('text=Gửi tới May_ao', { timeout: 20000 });
+    adb('shell', 'am', 'start', '-n', 'vn.castmanhinh.dienthoai/.ShareActivity', '-a', 'android.intent.action.SEND', '-t', 'application/octet-stream', '--eu', 'android.intent.extra.STREAM', uri);
+    await page.waitForSelector('text=Nhận từ May_ao', { timeout: 30000 });
+    const back = fs.readdirSync('du-lieu/nhan');
+    if (back.length !== 1 || !fs.readFileSync('du-lieu/nhan/' + back[0]).equals(big)) throw Error('tệp về không khớp: ' + back);
+    await pcShot('tep');
+    console.log('ĐẠT gửi tệp hai chiều, 30 MB khớp từng byte:', back[0]);
+
+    // Dừng từ máy tính, bật tiếng, chiếu lại.
+    await page.click('[data-tab=watch]');
+    await page.click('#stop');
+    await page.waitForSelector('#canvas', { state: 'hidden', timeout: 5000 });
+    adb('shell', 'am', 'start', '-n', 'vn.castmanhinh.dienthoai/.MainActivity');
+    await until('đã dừng', () => find(/^Chiếu màn hình$/));
+    phoneShot('sau-khi-dung');
+    adb('shell', 'input', 'swipe', '300', '1200', '300', '500', '300');
+    await sleep(800);
+    phoneShot('cuon-xuong');
+    await tap(/^Chiếu cả tiếng$/);
+    adb('shell', 'input', 'swipe', '300', '500', '300', '1400', '300');
+    await tap(/^Chiếu màn hình$/);
+    await tap(/^(Start now|Start|Share screen|Start sharing)$/i);
+    await page.waitForFunction(() => sound && sound.next > 0, null, { timeout: 20000 });
+    console.log('ĐẠT có luồng tiếng');
+
+    // Ngắt rồi nối lại: không phải hỏi lần hai.
+    await tap(/^Ngắt kết nối$/);
+    await page.waitForFunction(() => !state.devices[0].way, null, { timeout: 20000 });
+    await tap(/^Nối$/);
+    await until('nối lại', () => find(/^Đã nối với/));
+    if (await page.locator('button:text-is("Cho phép")').count()) throw Error('hỏi lại lần hai');
+    console.log('ĐẠT nối lại không cần hỏi');
+    // Quên từ máy tính thì điện thoại biết.
+    await page.click('[data-tab=devices]');
+    await page.click('button:text-is("Quên")');
+    await page.click('dialog button:text-is("Quên")');
+    await until('bị quên', () => find(/^Máy tính đã xóa điện thoại này/));
+    phoneShot('bi-quen');
+    console.log('ĐẠT quên thiết bị');
+  } catch (e) {
+    console.log('HỎNG', e.message);
+    await pcShot('hong').catch(() => {});
+    try { phoneShot('hong'); } catch {}
+    process.exitCode = 1;
+  }
+  fs.writeFileSync(`${OUT}/logcat.txt`, adb('logcat', '-d', '-v', 'time', '*:W', 'cast:V'));
+  await browser.close();
+  app.kill();
+})();

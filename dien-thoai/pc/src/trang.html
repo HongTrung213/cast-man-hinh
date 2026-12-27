@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Điện thoại lên máy tính</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='7' y='1' width='18' height='30' rx='4' fill='%234cc38a'/%3E%3Crect x='10' y='5' width='12' height='20' fill='%23101317'/%3E%3C/svg%3E">
+<style>
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { background: #101317; color: #e8ebef; font: 15px/1.5 "Segoe UI", system-ui, sans-serif; display: flex; flex-direction: column; }
+button, input { font: inherit; color: inherit; }
+button { border: 0; border-radius: 6px; background: #242b33; padding: 8px 14px; cursor: pointer; }
+button:hover { background: #2e3741; }
+button:disabled { opacity: .45; cursor: default; }
+button.main { background: #4cc38a; color: #101317; font-weight: 600; }
+button.main:hover { background: #5fd49c; }
+button.small { padding: 4px 10px; font-size: 13px; }
+:focus-visible { outline: 2px solid #4cc38a; outline-offset: 2px; }
+h2 { font-size: 16px; margin: 0; font-weight: 600; }
+.dim { color: #97a1ad; }
+.bad { color: #f0888b; }
+header { display: flex; align-items: center; gap: 4px; padding: 8px 12px; background: #181d23; }
+header button { background: none; color: #97a1ad; }
+header button:hover { background: #242b33; }
+header button[aria-selected=true] { background: #242b33; color: #e8ebef; }
+#status { margin-left: auto; font-size: 13px; text-align: right; }
+.note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 16px; background: #1d3a2e; }
+.note span { flex: 1; min-width: 220px; }
+.note.warn { background: #3a2f1d; }
+main { flex: 1; min-height: 0; }
+#watch { height: 100%; display: flex; flex-direction: column; }
+#box { flex: 1; min-height: 0; position: relative; background: #000; display: grid; place-items: center; }
+#box.idle { background: none; }
+canvas { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; position: absolute; inset: 0; margin: auto; }
+#guide { max-width: 440px; padding: 24px; }
+#guide ol { padding-left: 22px; margin: 12px 0 0; }
+#guide li { margin-bottom: 8px; }
+#guide button { margin-top: 4px; }
+#bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; background: #181d23; }
+#info { margin-right: auto; font-size: 13px; color: #97a1ad; font-variant-numeric: tabular-nums; }
+#bar label { display: flex; align-items: center; gap: 8px; }
+#vol { width: 100px; accent-color: #4cc38a; }
+.page { height: 100%; overflow: auto; padding: 20px 16px; }
+.page > * { max-width: 860px; margin-left: auto; margin-right: auto; }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.top h2 { margin-right: auto; }
+#drop { border: 1px dashed #3a4450; border-radius: 8px; padding: 20px; margin-bottom: 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+#drop.over, body.drag #drop { border-color: #4cc38a; background: #16241e; }
+.row { display: flex; align-items: center; gap: 8px 12px; padding: 10px 0; border-top: 1px solid #242b33; flex-wrap: wrap; }
+.row .what { flex: 1; min-width: 200px; overflow-wrap: anywhere; }
+.row small { display: block; font-size: 13px; }
+progress { width: 100%; height: 6px; accent-color: #4cc38a; display: block; margin-top: 6px; }
+select { font: inherit; color: inherit; background: #242b33; border: 0; border-radius: 6px; padding: 8px; max-width: 220px; }
+input[type=text] { background: #101317; border: 1px solid #3a4450; border-radius: 6px; padding: 5px 8px; width: 100%; max-width: 280px; }
+dialog { background: #181d23; color: inherit; border: 1px solid #3a4450; border-radius: 10px; padding: 20px; max-width: 400px; }
+dialog::backdrop { background: #000a; }
+dialog p { margin: 0 0 16px; }
+dialog div { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+#say { position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%); background: #2e3741; border-radius: 6px; padding: 8px 14px; }
+</style>
+</head>
+<body>
+<header role="tablist">
+  <button role="tab" data-tab="watch">Màn hình</button>
+  <button role="tab" data-tab="files">Tệp</button>
+  <button role="tab" data-tab="devices">Thiết bị</button>
+  <span id="status" class="dim" role="status"></span>
+</header>
+<div id="notes"></div>
+<main>
+  <section id="watch">
+    <div id="box" class="idle">
+      <div id="guide"></div>
+      <canvas id="canvas" hidden></canvas>
+    </div>
+    <div id="bar" hidden>
+      <span id="info"></span>
+      <button id="loud" hidden>Bật tiếng</button>
+      <label>Âm lượng <input id="vol" type="range" min="0" max="1" step="0.05" value="1"></label>
+      <button id="shot">Chụp ảnh</button>
+      <button id="full">Toàn màn hình</button>
+      <button id="stop">Dừng</button>
+    </div>
+  </section>
+  <section id="files" class="page" hidden>
+    <div id="drop">
+      <span>Kéo tệp vào đây để gửi sang</span>
+      <select id="to" aria-label="Điện thoại nhận"></select>
+      <button id="pick" class="main">Chọn tệp</button>
+      <input id="chooser" type="file" multiple hidden>
+    </div>
+    <div class="top"><h2>Lịch sử</h2><button id="folder" class="small">Mở thư mục nhận</button><button id="clear" class="small">Xóa lịch sử</button></div>
+    <div id="moving"></div>
+    <div id="past"></div>
+  </section>
+  <section id="devices" class="page" hidden>
+    <div class="top"><h2>Điện thoại đã ghép nối</h2><button id="bt" class="small">Cài đặt Bluetooth</button></div>
+    <div id="phones"></div>
+  </section>
+</main>
+<dialog id="ask"><p id="question"></p><div id="choices"></div></dialog>
+<div id="say" role="alert" hidden></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const key = location.hash.slice(1);
+let state = { devices: [], pending: [], transfers: [], history: [], bluetooth: 'on' };
+
+function el(tag, props = {}, ...kids) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids.filter(k => k != null));
+  return e;
+}
+const post = (path, body) => fetch(path, { method: 'POST', headers: { 'x-khoa': key }, body });
+async function act(lam, more = {}) {
+  const r = await post('/lenh', JSON.stringify({ lam, ...more })).catch(() => null);
+  return !!r && r.ok;
+}
+let sayTimer = 0;
+function say(text) {
+  $('say').textContent = text;
+  $('say').hidden = false;
+  clearTimeout(sayTimer);
+  sayTimer = setTimeout(() => $('say').hidden = true, 4000);
+}
+/** Hỏi lại trước việc khó làm ngược. Trả về giá trị của nút được bấm. */
+function ask(question, choices) {
+  return new Promise(done => {
+    let answer = null;
+    $('question').textContent = question;
+    $('choices').replaceChildren(...[...choices, ['Thôi', null]].map(([label, value]) =>
+      el('button', { textContent: label, onclick: () => { answer = value; $('ask').close(); } })));
+    $('ask').onclose = () => done(answer);
+    $('ask').showModal();
+  });
+}
+function size(n) {
+  const u = ['B', 'KB', 'MB', 'GB'];
+  let i = 0;
+  while (n >= 1000 && i < 3) { n /= 1024; i++; }
+  return n.toLocaleString('vi', { maximumFractionDigits: i > 1 ? 1 : 0 }) + ' ' + u[i];
+}
+
+// ---- Thẻ ----
+function tab(name) {
+  for (const b of document.querySelectorAll('[data-tab]')) {
+    b.setAttribute('aria-selected', b.dataset.tab === name);
+    $(b.dataset.tab).hidden = b.dataset.tab !== name;
+  }
+}
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => tab(b.dataset.tab));
+tab('watch');
+
+// ---- Hình ----
+const canvas = $('canvas'), paint = canvas.getContext('2d', { alpha: false, desynchronized: true });
+let decoder = null, codec = '', frames = 0, bytes = 0, waitKey = true;
+
+/** Chuỗi codec lấy từ SPS trong khung đầy đủ. */
+function codecOf(d) {
+  for (let i = 0; i + 7 < d.length; i++)
+    if (d[i] === 0 && d[i + 1] === 0 && d[i + 2] === 1 && (d[i + 3] & 31) === 7)
+      return 'avc1.' + [d[i + 4], d[i + 5], d[i + 6]].map(b => b.toString(16).padStart(2, '0')).join('');
+  return '';
+}
+function closeVideo() {
+  if (decoder && decoder.state !== 'closed') decoder.close();
+  decoder = null;
+  waitKey = true;
+}
+function video(d) {
+  const whole = d[0] & 1, at = new DataView(d.buffer, d.byteOffset + 1, 8), data = d.subarray(9);
+  bytes += d.length;
+  if (whole) {
+    const c = codecOf(data);
+    if (c && (!decoder || c !== codec)) {
+      closeVideo();
+      codec = c;
+      const mine = decoder = new VideoDecoder({
+        output(f) {
+          if (canvas.width !== f.displayWidth || canvas.height !== f.displayHeight) { canvas.width = f.displayWidth; canvas.height = f.displayHeight; fit(); }
+          paint.drawImage(f, 0, 0);
+          f.close();
+          frames++;
+          if (canvas.hidden) { canvas.hidden = false; $('guide').hidden = true; $('box').className = ''; $('bar').hidden = false; fit(); }
+        },
+        // Bộ giải mã hỏng thì mở lại luồng để nhận từ khung đầy đủ.
+        error(e) { console.error(e); if (decoder === mine) { decoder = null; waitKey = true; reopen(); } },
+      });
+      decoder.configure({ codec, optimizeForLatency: true });
+    }
+    waitKey = false;
+  }
+  if (!decoder || waitKey || decoder.state !== 'configured') return;
+  decoder.decode(new EncodedVideoChunk({ type: whole ? 'key' : 'delta', timestamp: Number(at.getBigUint64(0)), data }));
+}
+/** Phóng vừa khung, không kéo méo. */
+function fit() {
+  const b = $('box').getBoundingClientRect(), k = Math.min(b.width / canvas.width, b.height / canvas.height);
+  canvas.style.width = canvas.width * k + 'px';
+  canvas.style.height = canvas.height * k + 'px';
+}
+new ResizeObserver(fit).observe($('box'));
+function blank() {
+  closeVideo();
+  closeSound();
+  canvas.hidden = true;
+  $('guide').hidden = false;
+  $('box').className = 'idle';
+  $('bar').hidden = true;
+}
+
+// ---- Tiếng ----
+let sound = null;
+function closeSound() {
+  if (!sound) return;
+  if (sound.decoder.state !== 'closed') sound.decoder.close();
+  sound.ctx.close();
+  sound = null;
+  $('loud').hidden = true;
+}
+/** Gói đầu là cấu hình (thời điểm toàn bit 1), sau đó là AAC. */
+function audio(d) {
+  const at = new DataView(d.buffer, d.byteOffset, 8).getBigUint64(0), data = d.slice(8);
+  if (at === 0xffffffffffffffffn) {
+    closeSound();
+    const rate = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000][((data[0] & 7) << 1) | (data[1] >> 7)] || 44100;
+    const ctx = new AudioContext({ latencyHint: 'interactive' }), gain = ctx.createGain();
+    gain.gain.value = +$('vol').value;
+    gain.connect(ctx.destination);
+    const s = sound = { ctx, gain, next: 0, decoder: null };
+    s.decoder = new AudioDecoder({
+      output(f) {
+        const b = ctx.createBuffer(f.numberOfChannels, f.numberOfFrames, f.sampleRate);
+        for (let c = 0; c < f.numberOfChannels; c++) f.copyTo(b.getChannelData(c), { planeIndex: c, format: 'f32-planar' });
+        f.close();
+        if (ctx.state !== 'running') return;
+        // Đệm 80 ms. Trễ dồn quá 300 ms thì bỏ gói để theo kịp hình.
+        if (s.next < ctx.currentTime + 0.01) s.next = ctx.currentTime + 0.08;
+        if (s.next > ctx.currentTime + 0.3) return;
+        const n = ctx.createBufferSource();
+        n.buffer = b;
+        n.connect(gain);
+        n.start(s.next);
+        s.next += b.duration;
+      },
+      error(e) { console.error(e); },
+    });
+    s.decoder.configure({ codec: 'mp4a.40.2', sampleRate: rate, numberOfChannels: (data[1] >> 3) & 15, description: data });
+    ctx.onstatechange = () => $('loud').hidden = ctx.state === 'running';
+    $('loud').hidden = ctx.state === 'running';
+  } else if (sound && sound.decoder.state === 'configured') {
+    sound.decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: Number(at), data }));
+  }
+}
+$('loud').onclick = () => sound && sound.ctx.resume();
+$('vol').oninput = () => sound && (sound.gain.gain.value = +$('vol').value);
+
+// ---- Luồng từ app ----
+let stream = null;
+function reopen() { if (stream) stream.abort(); }
+async function listen() {
+  for (;;) {
+    stream = new AbortController();
+    try {
+      const r = await fetch('/luong', { method: 'POST', headers: { 'x-khoa': key }, signal: stream.signal });
+      if (!r.ok) throw 0;
+      closeVideo();
+      const from = r.body.getReader();
+      let have = new Uint8Array(0);
+      for (;;) {
+        const { value, done } = await from.read();
+        if (done) break;
+        const all = new Uint8Array(have.length + value.length);
+        all.set(have);
+        all.set(value, have.length);
+        let i = 0;
+        while (all.length - i >= 5) {
+          const n = new DataView(all.buffer, i + 1, 4).getUint32(0);
+          if (all.length - i - 5 < n) break;
+          take(all[i], all.subarray(i + 5, i + 5 + n));
+          i += 5 + n;
+        }
+        have = all.slice(i);
+      }
+    } catch {}
+    blank();
+    $('status').textContent = 'Mất liên lạc với app. Hãy mở lại từ biểu tượng ở khay.';
+    await new Promise(r => setTimeout(r, 700));
+  }
+}
+function take(kind, d) {
+  if (kind === 1) { state = JSON.parse(new TextDecoder().decode(d)); draw(); }
+  if (kind === 2) video(d);
+  if (kind === 3) audio(d);
+  if (kind === 4) blank();
+}
+
+// ---- Vẽ trạng thái ----
+const WAY = { wifi: 'Wi-Fi', bt: 'Bluetooth' };
+let casting = null;
+const old = {};
+/** Chỉ dựng lại phần nào có dữ liệu đổi, để không mất ô đang gõ hay nút đang bấm. */
+function part(name, data, build) {
+  const now = JSON.stringify(data);
+  if (old[name] === now) return;
+  old[name] = now;
+  build();
+}
+function draw() {
+  const live = state.devices.filter(d => d.way);
+  const before = casting;
+  casting = state.devices.find(d => d.casting) || null;
+  if (casting && !before) tab('watch');
+  $('status').textContent = live.length ? live.map(d => `${d.name} · ${WAY[d.way]}`).join(', ') : 'Chưa có điện thoại nào đang nối';
+
+  part('notes', [state.pending, state.bluetooth], () => {
+    const list = state.pending.map(p => el('div', { className: 'note' },
+      el('span', { textContent: `“${p.name}” muốn kết nối với máy tính này. Chỉ cho phép nếu đó là điện thoại của bạn.` }),
+      el('button', { textContent: 'Từ chối', onclick: () => act('cho', { key: p.token, co: false }) }),
+      el('button', { textContent: 'Cho phép', className: 'main', onclick: () => act('cho', { key: p.token, co: true }) })));
+    if (state.bluetooth !== 'on') list.push(el('div', { className: 'note warn' },
+      el('span', { textContent: state.bluetooth === 'off'
+        ? 'Máy tính chưa bật Bluetooth hoặc không có Bluetooth. Máy bàn có thể cần cắm thêm USB Bluetooth.'
+        : 'Windows chưa cho app dùng Bluetooth. App đang tự thử lại.' }),
+      el('button', { textContent: 'Mở cài đặt Bluetooth', onclick: () => act('bluetooth') })));
+    $('notes').replaceChildren(...list);
+  });
+
+  part('guide', [live.map(d => d.name), state.devices.length, state.pc], () => {
+    const steps = live.length
+      ? [el('h2', { textContent: `${live[0].name} đã sẵn sàng` }), el('p', { className: 'dim', textContent: 'Trên điện thoại, bấm “Chiếu màn hình”. Hình sẽ hiện ở đây.' })]
+      : state.devices.length
+        ? [el('h2', { textContent: 'Đang chờ điện thoại' }), el('p', { className: 'dim', textContent: `Mở app trên điện thoại và chọn “${state.pc}”.` })]
+        : [el('h2', { textContent: 'Kết nối điện thoại lần đầu' }), el('ol', { className: 'dim' },
+            el('li', { textContent: 'Bấm nút dưới đây và để cửa sổ Bluetooth của Windows mở.' }),
+            el('li', { textContent: `Trên điện thoại, vào Bluetooth và ghép đôi với “${state.pc}”.` }),
+            el('li', { textContent: 'Mở app trên điện thoại, chọn máy tính này, rồi bấm Cho phép ở đây.' })),
+          el('button', { className: 'main', textContent: 'Mở cài đặt Bluetooth', onclick: () => act('bluetooth') })];
+    $('guide').replaceChildren(...steps);
+  });
+
+  part('to', live, () => {
+    const now = $('to').value;
+    $('to').replaceChildren(...(live.length ? live : [{ id: '', name: 'Chưa có điện thoại' }]).map(d => el('option', { value: d.id, textContent: d.name })));
+    if (live.some(d => d.id === now)) $('to').value = now;
+    $('pick').disabled = !live.length;
+  });
+
+  part('moving', state.transfers.map(t => [t.key, t.name]), () => {
+    $('moving').replaceChildren(...state.transfers.map(t => el('div', { className: 'row' },
+      el('div', { className: 'what' }, t.name, el('small', { className: 'dim', id: 'left' + t.key }), el('progress', { id: 'bar' + t.key, max: Math.max(1, t.size) })),
+      el('button', { className: 'small', textContent: 'Hủy', onclick: () => act('huy', { key: t.key }) }))));
+  });
+  for (const t of state.transfers) {
+    $('bar' + t.key).value = t.done;
+    $('left' + t.key).textContent = `${t.in ? 'Đang nhận từ' : 'Đang gửi tới'} ${t.dev} · ${size(t.done)} / ${size(t.size)}`;
+  }
+
+  part('past', state.history, () => {
+    $('clear').disabled = !state.history.length;
+    $('past').replaceChildren(...(state.history.length ? state.history.map(h => el('div', { className: 'row' },
+      el('div', { className: 'what' }, h.name,
+        el('small', { className: h.ok ? 'dim' : 'bad', textContent: [h.ok ? (h.in ? `Nhận từ ${h.dev}` : `Gửi tới ${h.dev}`) : (h.in ? 'Nhận dở, đã bỏ' : 'Gửi không thành công'),
+          size(h.size), new Date(h.at * 1000).toLocaleString('vi', { dateStyle: 'short', timeStyle: 'short' })].join(' · ') })),
+      h.file ? el('button', { className: 'small', textContent: 'Mở', onclick: async () => await act('mo', { key: h.key }) || say('Tệp không còn ở chỗ cũ.') }) : null,
+      h.file ? el('button', { className: 'small', textContent: 'Nơi lưu', onclick: async () => await act('cho-chua', { key: h.key }) || say('Tệp không còn ở chỗ cũ.') }) : null,
+      el('button', { className: 'small', textContent: 'Xóa', onclick: () => remove(h) }))) : [el('p', { className: 'dim', textContent: 'Chưa có tệp nào. Tệp gửi từ điện thoại sẽ hiện ở đây.' })]));
+  });
+
+  part('phones', state.devices, () => {
+    $('phones').replaceChildren(...(state.devices.length ? state.devices.map(d => {
+      const what = el('div', { className: 'what' }, d.name, el('small', { className: 'dim', textContent: d.way ? `Đang nối qua ${WAY[d.way]}${d.casting ? ', đang chiếu' : ''}` : 'Không nối' }));
+      return el('div', { className: 'row' }, what,
+        el('button', { className: 'small', textContent: 'Đổi tên', onclick: e => {
+          const i = el('input', { type: 'text', value: d.name, maxLength: 60, ariaLabel: 'Tên mới' });
+          const save = () => { if (i.value.trim() && i.value.trim() !== d.name) act('ten', { id: d.id, ten: i.value }); else { old.phones = ''; draw(); } };
+          i.onkeydown = k => { if (k.key === 'Enter') i.blur(); };
+          i.onblur = save;
+          what.replaceChildren(i);
+          e.target.remove();
+          i.select();
+        } }),
+        el('button', { className: 'small', textContent: 'Quên', onclick: async () => {
+          if (await ask(`Quên “${d.name}”? Lần sau máy này phải được cho phép lại.`, [['Quên', true]])) act('quen', { id: d.id });
+        } }));
+    }) : [el('p', { className: 'dim', textContent: 'Chưa ghép nối điện thoại nào.' })]));
+  });
+}
+async function remove(h) {
+  if (!h.file) return act('xoa', { key: h.key, tep: false });
+  const a = await ask(`Xóa “${h.name}”?`, [['Chỉ xóa khỏi lịch sử', 'dong'], ['Chuyển tệp vào Thùng rác', 'tep']]);
+  if (a && !await act('xoa', { key: h.key, tep: a === 'tep' })) say('Không xóa được tệp, có thể tệp đang mở.');
+}
+
+// ---- Gửi tệp ----
+let sending = Promise.resolve();
+function send(files) {
+  const to = $('to').value;
+  if (!to) return say('Chưa có điện thoại nào đang nối.');
+  tab('files');
+  for (const f of files) sending = sending.then(async () => {
+    const r = await post(`/gui?may=${encodeURIComponent(to)}&ten=${encodeURIComponent(f.name)}`, f).catch(() => null);
+    if (!r || !r.ok) say(`Chưa gửi được “${f.name}”.`);
+  });
+}
+$('pick').onclick = () => $('chooser').click();
+$('chooser').onchange = () => { send([...$('chooser').files]); $('chooser').value = ''; };
+let depth = 0;
+addEventListener('dragenter', e => { e.preventDefault(); depth++; document.body.classList.add('drag'); });
+addEventListener('dragleave', () => { if (!--depth) document.body.classList.remove('drag'); });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => {
+  e.preventDefault();
+  depth = 0;
+  document.body.classList.remove('drag');
+  // Thư mục kéo vào không đọc được như một tệp.
+  const items = [...e.dataTransfer.items].filter(i => i.kind === 'file');
+  const files = items.filter(i => !i.webkitGetAsEntry()?.isDirectory).map(i => i.getAsFile());
+  if (files.length < items.length) say('Chưa gửi được cả thư mục. Hãy nén lại hoặc chọn từng tệp.');
+  if (files.length) send(files);
+});
+
+// ---- Nút ----
+$('folder').onclick = () => act('thu-muc');
+$('bt').onclick = () => act('bluetooth');
+$('stop').onclick = () => act('dung');
+$('clear').onclick = async () => {
+  if (await ask('Xóa toàn bộ lịch sử? Các tệp đã nhận vẫn còn trong thư mục.', [['Xóa lịch sử', true]])) act('xoa-het');
+};
+$('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('watch').requestFullscreen();
+canvas.ondblclick = () => $('full').click();
+$('shot').onclick = () => canvas.toBlob(b => {
+  const a = el('a', { href: URL.createObjectURL(b), download: `man-hinh-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.png` });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}, 'image/png');
+setInterval(() => {
+  if (casting) $('info').textContent = `${casting.name} · ${WAY[casting.way] || ''} · ${canvas.width}×${canvas.height} · ${frames} hình/giây · ${(bytes * 8 / 1e6).toLocaleString('vi', { maximumFractionDigits: 1 })} Mbps`;
+  frames = bytes = 0;
+}, 1000);
+draw();
+listen();
+</script>
+</body>
+</html>

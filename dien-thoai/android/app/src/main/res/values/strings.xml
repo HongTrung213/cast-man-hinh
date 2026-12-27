@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Điện thoại lên máy tính</string>
+    <string name="share_name">Gửi sang máy tính</string>
+    <color name="icon_back">#101317</color>
+    <style name="App" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/icon_back</item>
+        <item name="android:colorAccent">#4CC38A</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>
