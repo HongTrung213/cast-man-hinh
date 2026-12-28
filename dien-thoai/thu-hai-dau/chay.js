@@ -125,7 +125,6 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
     adb('shell', 'am', 'start', '-S', '-W', '-a', 'android.settings.SETTINGS');
     await sleep(2000);
     const row = await until('mục Cài đặt', () => find(/^Network &(amp;)? internet$/));
-    const search = find(/^Search settings$/);
     await ready();
     const first = focus();
     await click(row);
@@ -147,21 +146,37 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
     if (moved(a, b) < 2 || moved(b, c) < 2) throw Error(`cuộn ${moved(a, b)}, kéo ${moved(b, c)}`);
     await pcShot('dieu-khien');
     console.log(`ĐẠT con lăn và kéo chuột, hình đổi ${moved(a, b).toFixed(1)} và ${moved(b, c).toFixed(1)}`);
-    if (search) {
-      adb('shell', 'am', 'start', '-S', '-W', '-a', 'android.settings.SETTINGS');
-      await sleep(2500);
-      await click(search);
-      await sleep(4000);
-      await page.keyboard.type('Tieng');
-      for (let i = 0; i < 3; i++) await page.keyboard.press('Backspace');
-      await page.keyboard.insertText('ếng Việt');
-      await page.keyboard.press('ArrowLeft');
-      await page.keyboard.press('ArrowLeft');
-      await page.keyboard.insertText('X');
-      await sleep(1500);
-      await pcShot('go-chu');
-      await until('chữ đã gõ', () => find(/^Tiếng ViXệt$/), 15000);
-      console.log('ĐẠT gõ tiếng Việt, xóa lùi, mũi tên');
+    adb('shell', 'am', 'start', '-W', '-n', 'vn.castmanhinh.dienthoai/.TrialActivity');
+    const plain = await until('ô thường', () => find(/^thường$/)), secret = find(/^mật khẩu$/);
+    await ready();
+    await click(plain);
+    await sleep(3000);
+    await page.keyboard.type('Tieng');
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Backspace');
+    await page.keyboard.insertText('ếng Việt');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.insertText('X');
+    await sleep(2000);
+    await pcShot('go-chu');
+    await same('dang go chu');
+    await until('chữ đã gõ', () => find(/^Tiếng ViXệt$/), 15000);
+    console.log('ĐẠT gõ tiếng Việt, xóa lùi, mũi tên');
+    await ready();
+    const sdk = +adb('shell', 'getprop', 'ro.build.version.sdk');
+    if (sdk >= 30) { // Android 10 không cho dịch vụ trợ năng bấm Enter ở ô một dòng
+      await page.keyboard.press('Enter');
+      await until('Enter', () => find(/^thường=Tiếng ViXệt$/), 10000);
+      console.log('ĐẠT phím Enter');
+      await ready();
+    }
+    if (sdk >= 33) {
+      await click(secret);
+      await sleep(2000);
+      await page.keyboard.type('bi mat 1');
+      await page.keyboard.press('Enter');
+      await until('mật khẩu', () => find(/^mật khẩu=bi mat 1$/), 10000);
+      console.log('ĐẠT gõ mật khẩu');
       await ready();
     }
     await page.click('text=Trang chủ');
