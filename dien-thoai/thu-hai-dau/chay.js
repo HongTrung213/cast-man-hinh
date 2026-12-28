@@ -14,6 +14,12 @@ const phoneShot = name => fs.writeFileSync(`${OUT}/${++n}-dt-${name}.png`, execF
 function find(re) {
   let xml = '';
   try { adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml'); xml = adb('shell', 'cat', '/sdcard/ui.xml'); } catch { return null; }
+  // App hệ thống của máy ảo hay bị treo lúc mới khởi động và hộp thoại của nó che mất app cần thử.
+  if (/googlesdksetup isn(&apos;|')t responding/.test(xml) && !re.source.includes('Close app')) {
+    const close = find(/^Close app$/);
+    if (close) adb('shell', 'input', 'tap', ...close.map(String));
+    return null;
+  }
   for (const m of xml.matchAll(/<node [^>]*>/g)) {
     const text = /text="([^"]*)"/.exec(m[0])[1], b = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(m[0]);
     if (re.test(text)) return [(+b[1] + +b[3]) >> 1, (+b[2] + +b[4]) >> 1];
