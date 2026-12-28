@@ -110,7 +110,12 @@ class ControlService : AccessibilityService() {
         busy = next != null && dispatchGesture(GestureDescription.Builder().addStroke(next).build(), object : GestureResultCallback() {
             override fun onCompleted(g: GestureDescription?) { busy = false; pump() }
             // Người dùng chạm tay thật vào màn hình thì Android hủy thao tác của máy tính.
-            override fun onCancelled(g: GestureDescription?) { busy = false; stroke = null; pump() }
+            override fun onCancelled(g: GestureDescription?) {
+                if (BuildConfig.DEBUG) android.util.Log.d("cast", "thao tác bị hủy")
+                busy = false
+                stroke = null
+                pump()
+            }
         }, main)
         if (!busy) stroke = null
     }

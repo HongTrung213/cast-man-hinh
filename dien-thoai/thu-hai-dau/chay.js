@@ -119,6 +119,8 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
     const [W, H] = /(\d+)x(\d+)/.exec(adb('shell', 'wm', 'size')).slice(1).map(Number);
     const place = async ([x, y]) => { const b = await page.locator('#canvas').boundingBox(); return [b.x + b.width * x / W, b.y + b.height * y / H]; };
     const click = async (p, o) => page.mouse.click(...await place(p), { delay: 60, ...o });
+    await page.evaluate(() => { window.got = 0; window.drawn = 0; const v = video, d = paint.drawImage.bind(paint); video = x => { got++; v(x); }; paint.drawImage = (...a) => { drawn++; d(...a); }; });
+    const count = async name => console.log('số khung', name, await page.evaluate(() => `nhận ${got}, vẽ ${drawn}`), adb('shell', 'date', '+%T').trim());
     const picture = async () => { await sleep(1500); return page.evaluate(() => { const c = new OffscreenCanvas(90, 90).getContext('2d'); c.drawImage(canvas, 0, 0, 90, 90); return [...c.getImageData(0, 9, 90, 81).data]; }); };
     const moved = (a, b) => a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0) / a.length;
     await ready();
@@ -135,14 +137,19 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
     await until('chuột phải quay lại', () => focus() === first, 8000);
     console.log('ĐẠT chuột phải quay lại');
     const a = await picture();
+    await count('trước khi cuộn');
     await page.mouse.move(...await place([W / 2, H * 0.7]));
     for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, 60); await sleep(30); }
     const b = await picture();
+    await count('sau khi cuộn');
+    phoneShot('sau-cuon');
     await page.mouse.move(...await place([W / 2, H * 0.4]));
     await page.mouse.down();
     await page.mouse.move(...await place([W / 2, H * 0.8]), { steps: 15 });
     await page.mouse.up();
     const c = await picture();
+    await count('sau khi kéo');
+    phoneShot('sau-keo');
     if (moved(a, b) < 2 || moved(b, c) < 2) throw Error(`cuộn ${moved(a, b)}, kéo ${moved(b, c)}`);
     await pcShot('dieu-khien');
     console.log(`ĐẠT con lăn và kéo chuột, hình đổi ${moved(a, b).toFixed(1)} và ${moved(b, c).toFixed(1)}`);
@@ -233,6 +240,7 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
     process.exitCode = 1;
   }
   fs.writeFileSync(`${OUT}/logcat.txt`, adb('logcat', '-d', '-v', 'time', '*:W', 'cast:V'));
+  console.log(adb('logcat', '-d', '-v', 'time', '-s', 'cast').split('\n').slice(-60).map(l => 'nhật ký ' + l).join('\n'));
   // Ghép mọi ảnh thành một tấm và in ra nhật ký, phòng khi không lưu được artifact.
   const sheet = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   await sheet.setContent('<body style="margin:0;display:flex;flex-wrap:wrap;gap:6px;background:#555">' + fs.readdirSync(OUT).filter(f => f.endsWith('.png'))

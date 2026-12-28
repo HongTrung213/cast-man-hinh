@@ -61,6 +61,7 @@ class Caster(
     private var stale = false
     private var resumedAt = 0L
 
+    private fun trace(what: String) { if (BuildConfig.DEBUG) Log.d("cast", what) }
     private fun nowUs() = SystemClock.elapsedRealtimeNanos() / 1000
 
     private val watcher = object : DisplayManager.DisplayListener {
@@ -222,7 +223,10 @@ class Caster(
         val late = flying.firstOrNull()?.let { (now - it) / 1000 } ?: 0
         val limit = if (current?.wifi == true) 350 else 800
         if (late > limit) {
-            if (!paused) set(MediaCodec.PARAMETER_KEY_SUSPEND, 1)
+            if (!paused) {
+                set(MediaCodec.PARAMETER_KEY_SUSPEND, 1)
+                trace("tạm ngừng, trễ $late ms, $bitrate bps")
+            }
             paused = true
             if (now - slowedAt > 1_000_000) {
                 bitrate = max(target / 6, bitrate * 7 / 10)
@@ -233,11 +237,13 @@ class Caster(
             paused = false
             set(MediaCodec.PARAMETER_KEY_SUSPEND, 0)
             resumedAt = now
+            trace("chạy lại")
             stale = true
         } else if (stale && !paused && now - resumedAt > 300_000) {
             // Khung bị bỏ lúc tạm ngừng có thể là khung cuối, và bộ nén chỉ lặp lại khung cũ hơn.
             // Gỡ rồi gắn lại surface buộc Android vẽ lại nguyên màn hình.
             stale = false
+            trace("vẽ lại")
             surface?.let { s -> display?.apply { surface = null; surface = s } }
         } else if (!paused && bitrate < target && now - slowedAt > 3_000_000) {
             bitrate = min(target, bitrate * 115 / 100)
