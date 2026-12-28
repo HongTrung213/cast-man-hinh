@@ -27,7 +27,7 @@ async function until(what, f, ms = 40000) {
 async function tap(re) { const p = await until(String(re), () => find(re)); adb('shell', 'input', 'tap', ...p.map(String)); await sleep(500); }
 
 (async () => {
-  setTimeout(() => { console.log('HỎNG quá 6 phút'); process.exit(1); }, 360000).unref();
+  setTimeout(() => { console.log('HỎNG quá 8 phút'); process.exit(1); }, 480000).unref();
   console.log('máy ảo đã sẵn sàng', new Date().toISOString());
   adb('install', '-r', '-g', process.argv[2]);
   adb('shell', 'settings', 'put', 'global', 'device_name', 'May_ao');
@@ -107,6 +107,65 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
     await page.reload();
     await page.waitForSelector('#canvas:not([hidden])', { timeout: 10000 });
     console.log('ĐẠT mở lại cửa sổ');
+
+    // ---- Điều khiển ----
+    await page.waitForSelector('text=Đang chỉ xem', { timeout: 5000 });
+    adb('shell', 'settings', 'put', 'secure', 'enabled_accessibility_services', 'vn.castmanhinh.dienthoai/vn.castmanhinh.dienthoai.ControlService');
+    adb('shell', 'settings', 'put', 'secure', 'accessibility_enabled', '1');
+    // uiautomator tạm ngắt mọi dịch vụ trợ năng, nên sau mỗi lần dò chữ phải chờ quyền trở lại.
+    const ready = async () => { await sleep(1500); await page.waitForFunction(() => state.control, null, { timeout: 20000 }); };
+    const focus = () => /mCurrentFocus=.*?([\w.]+\/[\w.$]+)/.exec(adb('shell', 'dumpsys', 'window'))?.[1] || '';
+    const [W, H] = /(\d+)x(\d+)/.exec(adb('shell', 'wm', 'size')).slice(1).map(Number);
+    const place = async ([x, y]) => { const b = await page.locator('#canvas').boundingBox(); return [b.x + b.width * x / W, b.y + b.height * y / H]; };
+    const click = async (p, o) => page.mouse.click(...await place(p), { delay: 60, ...o });
+    const picture = async () => { await sleep(1500); return page.evaluate(() => { const c = new OffscreenCanvas(90, 90).getContext('2d'); c.drawImage(canvas, 0, 0, 90, 90); return [...c.getImageData(0, 9, 90, 81).data]; }); };
+    const moved = (a, b) => a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0) / a.length;
+    await ready();
+    adb('shell', 'am', 'start', '-S', '-W', '-a', 'android.settings.SETTINGS');
+    await sleep(2000);
+    const row = await until('mục Cài đặt', () => find(/^(Network & internet)$/));
+    const search = find(/^Search settings$/);
+    await ready();
+    const first = focus();
+    await click(row);
+    await until('bấm chuột mở được mục', () => focus() && focus() !== first, 8000);
+    console.log('ĐẠT bấm chuột:', first, '->', focus());
+    await sleep(1000);
+    await click(row, { button: 'right' });
+    await until('chuột phải quay lại', () => focus() === first, 8000);
+    console.log('ĐẠT chuột phải quay lại');
+    const a = await picture();
+    await page.mouse.move(...await place([W / 2, H * 0.7]));
+    for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, 60); await sleep(30); }
+    const b = await picture();
+    await page.mouse.move(...await place([W / 2, H * 0.4]));
+    await page.mouse.down();
+    await page.mouse.move(...await place([W / 2, H * 0.8]), { steps: 15 });
+    await page.mouse.up();
+    const c = await picture();
+    if (moved(a, b) < 2 || moved(b, c) < 2) throw Error(`cuộn ${moved(a, b)}, kéo ${moved(b, c)}`);
+    await pcShot('dieu-khien');
+    console.log(`ĐẠT con lăn và kéo chuột, hình đổi ${moved(a, b).toFixed(1)} và ${moved(b, c).toFixed(1)}`);
+    if (search) {
+      adb('shell', 'am', 'start', '-S', '-W', '-a', 'android.settings.SETTINGS');
+      await sleep(2500);
+      await click(search);
+      await sleep(4000);
+      await page.keyboard.type('Tieng');
+      for (let i = 0; i < 3; i++) await page.keyboard.press('Backspace');
+      await page.keyboard.insertText('ếng Việt');
+      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.insertText('X');
+      await sleep(1500);
+      await pcShot('go-chu');
+      await until('chữ đã gõ', () => find(/^Tiếng ViXệt$/), 15000);
+      console.log('ĐẠT gõ tiếng Việt, xóa lùi, mũi tên');
+      await ready();
+    }
+    await page.click('text=Trang chủ');
+    await until('về trang chủ', () => /launcher/i.test(focus()), 8000);
+    console.log('ĐẠT nút Trang chủ');
 
     const big = Buffer.alloc(30e6, 'du lieu thu ');
     await page.setInputFiles('#chooser', { name: 'Ảnh thử.bin', mimeType: 'application/octet-stream', buffer: big });

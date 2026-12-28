@@ -8,6 +8,16 @@ Chiếu màn hình điện thoại Android lên máy Windows và gửi tệp qua
 - Hai máy chung một Wi-Fi (hoặc máy tính vào điểm phát sóng của điện thoại) thì app tự chuyển hình và tệp sang Wi-Fi, không cần làm gì thêm.
 - Máy tính là bên gọi sang điện thoại qua Wi-Fi, nên không phải mở tường lửa Windows.
 
+## Điều khiển
+
+Trên điện thoại bấm **Bật quyền điều khiển** rồi bật "Điều khiển từ máy tính" trong phần Trợ năng. Sau đó, trên hình ở máy tính:
+
+- Chuột trái là ngón tay: bấm, giữ, kéo. Con lăn để cuộn, giữ Shift để cuộn ngang.
+- Chuột phải hoặc Esc là Quay lại, chuột giữa là Trang chủ.
+- Bấm vào ô chữ rồi gõ bằng bàn phím máy tính, kể cả tiếng Việt và Ctrl+V. Android 10 đến 12 không gõ được ô mật khẩu.
+
+Điện thoại chỉ nghe lệnh khi đang chiếu. App ngân hàng có thể không chạy khi quyền Trợ năng bật.
+
 ## An toàn
 
 - Bluetooth bắt buộc đã ghép đôi. Lần đầu máy tính hỏi có cho phép hay không, rồi trao một khóa riêng cho điện thoại.
@@ -23,6 +33,7 @@ Chiếu màn hình điện thoại Android lên máy Windows và gửi tệp qua
 | `pc/src/win.rs` | Nghe Bluetooth, khay, mở cửa sổ |
 | `pc/src/trang.html`, `web.rs` | Giao diện, chạy trong cửa sổ Edge, chỉ mở trên chính máy này |
 | `android/.../LinkService.kt` | Giữ kết nối khi app thu nhỏ |
+| `android/.../ControlService.kt` | Chạm, vuốt, gõ chữ theo lệnh máy tính |
 | `android/.../Caster.kt` | Chụp, nén H.264, tự hạ chất lượng khi đường truyền chậm |
 | `thu-hai-dau/chay.js` | Bài thử bấm cả hai app thật trên máy ảo Android |
 

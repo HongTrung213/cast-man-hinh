@@ -33,6 +33,9 @@ main { flex: 1; min-height: 0; }
 #watch { height: 100%; display: flex; flex-direction: column; }
 #box { flex: 1; min-height: 0; position: relative; background: #000; display: grid; place-items: center; }
 #box.idle { background: none; }
+#keys { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; pointer-events: none; }
+canvas.live { cursor: pointer; touch-action: none; }
+#box.typing canvas { box-shadow: 0 0 0 2px #4cc38a; }
 canvas { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; position: absolute; inset: 0; margin: auto; }
 #guide { max-width: 440px; padding: 24px; }
 #guide ol { padding-left: 22px; margin: 12px 0 0; }
@@ -74,9 +77,16 @@ dialog div { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap
     <div id="box" class="idle">
       <div id="guide"></div>
       <canvas id="canvas" hidden></canvas>
+      <textarea id="keys" tabindex="-1" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Gõ vào điện thoại"></textarea>
     </div>
     <div id="bar" hidden>
       <span id="info"></span>
+      <span id="nav" hidden>
+        <button data-key="back" title="Chuột phải trên hình">Quay lại</button>
+        <button data-key="home" title="Chuột giữa trên hình">Trang chủ</button>
+        <button data-key="recents">Đa nhiệm</button>
+        <button data-key="notes">Thông báo</button>
+      </span>
       <button id="loud" hidden>Bật tiếng</button>
       <label>Âm lượng <input id="vol" type="range" min="0" max="1" step="0.05" value="1"></label>
       <button id="shot">Chụp ảnh</button>
@@ -183,7 +193,7 @@ function video(d) {
           paint.drawImage(f, 0, 0);
           f.close();
           frames++;
-          if (canvas.hidden) { canvas.hidden = false; $('guide').hidden = true; $('box').className = ''; $('bar').hidden = false; fit(); }
+          if (canvas.hidden) { canvas.hidden = false; $('guide').hidden = true; $('box').classList.remove('idle'); $('bar').hidden = false; fit(); }
         },
         // Bộ giải mã hỏng thì mở lại luồng để nhận từ khung đầy đủ.
         error(e) { console.error(e); if (decoder === mine) { decoder = null; waitKey = true; reopen(); } },
@@ -207,7 +217,9 @@ function blank() {
   closeSound();
   canvas.hidden = true;
   $('guide').hidden = false;
-  $('box').className = 'idle';
+  $('box').classList.add('idle');
+  finger = false;
+  wheel = null;
   $('bar').hidden = true;
 }
 
@@ -297,6 +309,111 @@ function take(kind, d) {
   if (kind === 4) blank();
 }
 
+// ---- Chuột và bàn phím ----
+let outbox = [], posting = false;
+/** Mỗi lúc chỉ một lượt gửi, sự kiện tới trong khi chờ được gom vào lượt sau, nên không bao giờ sai thứ tự. */
+async function control(e) {
+  if (!state.control || !casting) return;
+  const last = outbox[outbox.length - 1];
+  outbox.push(e);
+  if (last && last.k === 'text' && e.k === 'text' && !e.del) { outbox.pop(); last.add += e.add; }
+  if (posting) return;
+  posting = true;
+  while (outbox.length) {
+    const now = outbox;
+    outbox = [];
+    await post('/cham', JSON.stringify(now)).catch(() => null);
+  }
+  posting = false;
+}
+const phoneKey = v => control({ k: 'key', v });
+/** Vị trí trên màn hình điện thoại, mỗi chiều từ 0 tới 1. */
+function spot(e) {
+  const b = canvas.getBoundingClientRect(), part = v => Math.min(1, Math.max(0, v));
+  return { x: part((e.clientX - b.left) / b.width), y: part((e.clientY - b.top) / b.height), ms: Math.round(e.timeStamp) };
+}
+let finger = false;
+canvas.onpointerdown = e => {
+  if (!state.control) return;
+  e.preventDefault();
+  $('keys').focus();
+  if (e.button === 1) return phoneKey('home');
+  if (e.button !== 0) return;
+  endWheel();
+  finger = true;
+  canvas.setPointerCapture(e.pointerId);
+  control({ k: 'down', ...spot(e) });
+};
+canvas.onpointermove = e => { if (finger) control({ k: 'move', ...spot(e) }); };
+canvas.onpointerup = canvas.onpointercancel = e => {
+  if (!finger || e.button > 0) return;
+  finger = false;
+  control({ k: 'up', ...spot(e) });
+};
+canvas.oncontextmenu = e => { e.preventDefault(); if (!finger) phoneKey('back'); };
+
+/** Con lăn thành một ngón tay kéo: đặt xuống ở con trỏ, đi theo con lăn, dừng lại mới nhấc nên không trôi quá đà. */
+let wheel = null, wheelTimer = 0;
+function endWheel() {
+  if (!wheel) return;
+  clearTimeout(wheelTimer);
+  control({ k: 'move', x: wheel.x, y: wheel.y, ms: Math.round(performance.now()) });
+  control({ k: 'up', x: wheel.x, y: wheel.y, ms: Math.round(performance.now()) });
+  wheel = null;
+}
+canvas.addEventListener('wheel', e => {
+  if (!state.control) return;
+  e.preventDefault();
+  if (finger) return;
+  const b = canvas.getBoundingClientRect(), unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? b.height : 1;
+  const side = e.shiftKey && !e.deltaX;
+  const dx = -(side ? e.deltaY : e.deltaX) * unit / b.width, dy = side ? 0 : -e.deltaY * unit / b.height;
+  // Chạm mép thì nhấc lên, đặt lại ở con trỏ và kéo tiếp.
+  if (wheel && (wheel.x + dx < 0.02 || wheel.x + dx > 0.98 || wheel.y + dy < 0.04 || wheel.y + dy > 0.96)) endWheel();
+  if (!wheel) {
+    const at = spot(e);
+    // Tránh sát mép, nơi Android hiểu là vuốt để quay lại hoặc về trang chủ.
+    wheel = { x: Math.min(0.9, Math.max(0.1, at.x)), y: Math.min(0.88, Math.max(0.12, at.y)) };
+    control({ k: 'down', ...wheel, ms: at.ms });
+  }
+  wheel.x = Math.min(0.98, Math.max(0.02, wheel.x + dx));
+  wheel.y = Math.min(0.96, Math.max(0.04, wheel.y + dy));
+  control({ k: 'move', ...wheel, ms: Math.round(e.timeStamp) + 16 });
+  clearTimeout(wheelTimer);
+  wheelTimer = setTimeout(endWheel, 160);
+}, { passive: false });
+
+/* Chữ được gõ vào một ô ẩn rồi gửi phần chênh lệch. Nhờ vậy Unikey, bộ gõ tiếng Việt của Windows và
+   dán bằng Ctrl+V đều chạy, vì tất cả chỉ là nội dung ô thay đổi. */
+const keys = $('keys'), PAD = '\u2007'.repeat(40); // có sẵn chữ để phím xóa luôn có gì đó mà xóa
+let typed = keys.value = PAD;
+function resetKeys() { typed = keys.value = PAD; keys.setSelectionRange(PAD.length, PAD.length); }
+keys.oninput = e => {
+  const now = keys.value;
+  let same = 0;
+  while (same < now.length && now[same] === typed[same]) same++;
+  // Không cắt đôi một biểu tượng cảm xúc.
+  if (same && /[\ud800-\udbff]/.test(now[same - 1])) same--;
+  const del = typed.length - same, add = now.slice(same);
+  typed = now;
+  if (del || add) control({ k: 'text', del, add });
+  if (!e.isComposing && (now.length < 20 || now.length > 2000)) resetKeys();
+};
+keys.oncompositionend = () => keys.oninput({ isComposing: false });
+keys.onfocus = () => { resetKeys(); $('box').classList.add('typing'); };
+keys.onblur = () => $('box').classList.remove('typing');
+const KEYS = { Enter: 'enter', Escape: 'back', ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Delete: 'delete', Tab: 'tab' };
+keys.onkeydown = e => {
+  if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
+  const v = KEYS[e.key];
+  // Đang toàn màn hình thì trình duyệt giữ phím Esc để thoát.
+  if (!v || (v === 'back' && document.fullscreenElement)) return;
+  e.preventDefault();
+  phoneKey(v);
+  resetKeys();
+};
+$('nav').querySelectorAll('button').forEach(b => b.onclick = () => { phoneKey(b.dataset.key); keys.focus(); });
+
 // ---- Vẽ trạng thái ----
 const WAY = { wifi: 'Wi-Fi', bt: 'Bluetooth' };
 let casting = null;
@@ -315,7 +432,7 @@ function draw() {
   if (casting && !before) tab('watch');
   $('status').textContent = live.length ? live.map(d => `${d.name} · ${WAY[d.way]}`).join(', ') : 'Chưa có điện thoại nào đang nối';
 
-  part('notes', [state.pending, state.bluetooth], () => {
+  part('notes', [state.pending, state.bluetooth, !!casting, state.control], () => {
     const list = state.pending.map(p => el('div', { className: 'note' },
       el('span', { textContent: `“${p.name}” muốn kết nối với máy tính này. Chỉ cho phép nếu đó là điện thoại của bạn.` }),
       el('button', { textContent: 'Từ chối', onclick: () => act('cho', { key: p.token, co: false }) }),
@@ -325,6 +442,11 @@ function draw() {
         ? 'Máy tính chưa bật Bluetooth hoặc không có Bluetooth. Máy bàn có thể cần cắm thêm USB Bluetooth.'
         : 'Windows chưa cho app dùng Bluetooth. App đang tự thử lại.' }),
       el('button', { textContent: 'Mở cài đặt Bluetooth', onclick: () => act('bluetooth') })));
+    if (casting && !state.control) list.push(el('div', { className: 'note warn' },
+      el('span', { textContent: 'Đang chỉ xem. Để bấm và gõ được từ đây, mở app trên điện thoại, chọn “Bật quyền điều khiển”.' })));
+    $('nav').hidden = !(casting && state.control);
+    canvas.classList.toggle('live', !!(casting && state.control));
+    if (!casting || !state.control) $('keys').blur();
     $('notes').replaceChildren(...list);
   });
 
@@ -430,7 +552,6 @@ $('clear').onclick = async () => {
   if (await ask('Xóa toàn bộ lịch sử? Các tệp đã nhận vẫn còn trong thư mục.', [['Xóa lịch sử', true]])) act('xoa-het');
 };
 $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('watch').requestFullscreen();
-canvas.ondblclick = () => $('full').click();
 $('shot').onclick = () => canvas.toBlob(b => {
   const a = el('a', { href: URL.createObjectURL(b), download: `man-hinh-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.png` });
   a.click();

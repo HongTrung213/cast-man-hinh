@@ -106,7 +106,7 @@ class Caster(
         }
     }
 
-    private fun screen() = Point().also {
+    fun screen() = Point().also {
         @Suppress("DEPRECATION")
         displays.getDisplay(Display.DEFAULT_DISPLAY)?.getRealSize(it)
     }
@@ -131,7 +131,7 @@ class Caster(
         val to = link()
         current = to
         if (to == null) return
-        to.json("""{"t":"cast"}""")
+        to.json("""{"t":"cast","control":${ControlService.running != null}}""")
         soundConfig?.let { to.media(it) }
         source = screen()
         // Bluetooth chỉ tải được khoảng 1-2 Mbps nên hình nhỏ và ít khung hơn.

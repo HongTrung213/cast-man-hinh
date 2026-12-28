@@ -194,6 +194,13 @@ fn moves_to_wifi_and_shows_the_picture() {
     say(&mut w, json!({"t": "hello", "id": id, "ips": ["127.0.0.1"], "port": wifi.local_addr().unwrap().port()}));
     hear(&mut w, "welcome");
     s.until("qua Wi-Fi", |v| v["devices"][0]["way"] == "wifi" && v["devices"][0]["casting"] == true);
+    // Chỉ chuyển chuột và phím khi điện thoại cho phép.
+    let click = json!([{"k": "down", "x": 0.5, "y": 0.25}, {"k": "up", "x": 0.5, "y": 0.25}]);
+    assert!(!s.core.input(&click));
+    say(&mut w, json!({"t": "control", "on": true}));
+    s.until("cho điều khiển", |v| v["control"] == true);
+    assert!(s.core.input(&click));
+    assert_eq!(hear(&mut w, "input")["e"], click);
     // Tắt Bluetooth, Wi-Fi vẫn giữ hình.
     drop(p);
     w.writer.send([&[VIDEO, 0], &10u64.to_be_bytes()[..], b"hinh"].concat()).unwrap();
@@ -201,5 +208,6 @@ fn moves_to_wifi_and_shows_the_picture() {
     s.core.stop_cast();
     hear(&mut w, "stop");
     s.until("hết chiếu", |v| v["devices"][0]["casting"] == false);
+    assert!(!s.core.input(&click));
     assert_eq!(s.shown.load(Relaxed), 2); // một lần để hỏi, một lần khi có hình
 }

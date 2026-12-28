@@ -104,11 +104,11 @@ fn answer(core: &Arc<Core>, stream: TcpStream, key: &str, host: &str) -> Result<
             let ok = core.send_file(&param("may"), &param("ten"), length, &mut from.take(length));
             reply(&mut s, if ok { 200 } else { 502 }, "text/plain", "")
         }
-        "/lenh" => {
+        "/lenh" | "/cham" => {
             let mut body = vec![];
-            from.take(length.min(64 << 10)).read_to_end(&mut body)?;
+            from.take(length.min(256 << 10)).read_to_end(&mut body)?;
             let v: Value = serde_json::from_slice(&body).unwrap_or_default();
-            let ok = command(core, &v);
+            let ok = if path == "/cham" { core.input(&v) } else { command(core, &v) };
             reply(&mut s, if ok { 200 } else { 409 }, "text/plain", "")
         }
         _ => reply(&mut s, 404, "text/plain", ""),

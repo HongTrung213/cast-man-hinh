@@ -68,6 +68,8 @@ struct Inner {
     pending: Vec<Pending>,
     transfers: Vec<Transfer>,
     casting: Option<String>,
+    /// Điện thoại đang chiếu có cho máy tính điều khiển không.
+    control: bool,
     bluetooth: &'static str,
     dialing: HashSet<String>,
     dirty: bool,
@@ -132,6 +134,7 @@ impl Core {
                 pending: vec![],
                 transfers: vec![],
                 casting: None,
+                control: false,
                 bluetooth: "off",
                 dialing: HashSet::new(),
                 dirty: true,
@@ -217,7 +220,7 @@ impl Core {
             .iter()
             .map(|e| json!({"key": e.key, "at": e.at, "in": e.incoming, "dev": e.device, "name": e.name, "size": e.size, "ok": e.ok, "file": e.path.is_some()}))
             .collect();
-        json!({"pc": self.name, "bluetooth": g.bluetooth, "folder": self.folder.to_string_lossy(),
+        json!({"pc": self.name, "control": g.control, "bluetooth": g.bluetooth, "folder": self.folder.to_string_lossy(),
             "devices": devices, "pending": pending, "transfers": transfers, "history": history})
     }
 
@@ -430,7 +433,10 @@ impl Core {
                 });
             }
             "cast" => {
-                let before = self.change(|g| g.casting.replace(id.into()));
+                let before = self.change(|g| {
+                    g.control = v["control"] == true;
+                    g.casting.replace(id.into())
+                });
                 if before.as_deref() != Some(id) {
                     if let Some(old) = before {
                         self.tell(&old, &json!({"t": "stop"}));
@@ -439,6 +445,11 @@ impl Core {
                     self.host.show();
                 }
             }
+            "control" => self.change(|g| {
+                if g.casting.as_deref() == Some(id) {
+                    g.control = v["on"] == true;
+                }
+            }),
             "uncast" => self.stop_view(id),
             "got" | "cancel" => {
                 let ok = v["ok"] == true;
@@ -593,6 +604,15 @@ impl Core {
             self.tell(&id, &json!({"t": "stop"}));
             self.stop_view(&id);
         }
+    }
+
+    /// Chuột và bàn phím từ cửa sổ app, chuyển nguyên thứ tự sang điện thoại đang chiếu.
+    pub fn input(&self, events: &Value) -> bool {
+        let g = self.lock();
+        let Some(id) = g.casting.clone().filter(|_| g.control && events.is_array()) else { return false };
+        drop(g);
+        self.tell(&id, &json!({"t": "input", "e": events}));
+        true
     }
 
     pub fn rename(&self, id: &str, name: &str) {

@@ -50,6 +50,7 @@ class MainActivity : Activity() {
     private lateinit var store: Store
     private lateinit var status: LinearLayout
     private lateinit var pcs: LinearLayout
+    private lateinit var control: LinearLayout
     private lateinit var options: LinearLayout
     private lateinit var files: LinearLayout
     private val drawn = HashMap<View, String>()
@@ -64,9 +65,10 @@ class MainActivity : Activity() {
         page.addView(text("Điện thoại lên máy tính", 22f, bold = true), wide(top = 8, bottom = 12))
         status = column().apply { background = round(CARD, 12); setPadding(dp(16), dp(16), dp(16), dp(16)) }
         pcs = column()
+        control = column()
         options = column()
         files = column()
-        for (v in listOf(status, pcs, options, files)) page.addView(v, wide(bottom = 20))
+        for (v in listOf(status, pcs, control, options, files)) page.addView(v, wide(bottom = 20))
         val scroll = ScrollView(this).apply { setBackgroundColor(BACK); clipToPadding = false; addView(page) }
         scroll.setOnApplyWindowInsetsListener { v, i ->
             val (l, t, r, b) = if (Build.VERSION.SDK_INT >= 30) i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()).run { listOf(left, top, right, bottom) }
@@ -161,7 +163,7 @@ class MainActivity : Activity() {
                     if (shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT) || !askedBluetooth) {
                         askedBluetooth = true
                         requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), ASK_BLUETOOTH)
-                    } else startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+                    } else appInfo()
                 }, wide(top = 8))
                 return@part
             }
@@ -180,6 +182,18 @@ class MainActivity : Activity() {
             if (on) {
                 if (list.isEmpty()) addView(text("Chưa có máy tính nào. Mở phần Bluetooth trên máy tính để điện thoại thấy nó, rồi ghép đôi.", 14f, DIM), wide())
                 addView(button("Ghép đôi máy tính mới") { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }, wide(top = 8))
+            }
+        }
+
+        val controlled = ControlService.running != null
+        part(control, controlled) {
+            addView(text("Điều khiển từ máy tính", 16f, bold = true), wide(bottom = 4))
+            if (controlled) {
+                addView(text("Đang bật. Khi chiếu màn hình, máy tính bấm, vuốt và gõ chữ được trên điện thoại này. App ngân hàng có thể báo lỗi hoặc không mở khi quyền này bật, hãy tắt trước khi dùng.", 14f, DIM), wide())
+                addView(button("Tắt quyền điều khiển") { ControlService.running?.disableSelf() }, wide(top = 8))
+            } else {
+                addView(text("Đang tắt, máy tính chỉ xem được. Bật lên để dùng chuột và bàn phím của máy tính trên điện thoại.", 14f, DIM), wide())
+                addView(button("Bật quyền điều khiển") { allowControl() }, wide(top = 8))
             }
         }
 
@@ -258,6 +272,18 @@ class MainActivity : Activity() {
         if (LinkService.running?.pc?.address == p.address) LinkService.disconnect(this)
         store.forget(p.address)
     }
+
+    /** Android chỉ cho người dùng tự bật quyền này, app không bật hộ được. */
+    private fun allowControl() {
+        val steps = "1. Trong màn hình Trợ năng sắp mở, tìm “Điều khiển từ máy tính” (có máy để trong mục Ứng dụng đã cài) và bật lên." +
+            if (Build.VERSION.SDK_INT >= 33) "\n\n2. Nếu Android báo “Cài đặt bị hạn chế”, quay lại đây, bấm “Thông tin app”, mở menu ⋮ ở góc trên, chọn “Cho phép cài đặt bị hạn chế”, rồi làm lại bước 1." else ""
+        AlertDialog.Builder(this).setTitle("Bật quyền điều khiển").setMessage(steps)
+            .setPositiveButton("Mở Trợ năng") { _, _ -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            .setNeutralButton("Thông tin app") { _, _ -> appInfo() }
+            .setNegativeButton("Thôi", null).show()
+    }
+
+    private fun appInfo() = startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
 
     private fun beginCast() {
         if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS) && !askedNote) {

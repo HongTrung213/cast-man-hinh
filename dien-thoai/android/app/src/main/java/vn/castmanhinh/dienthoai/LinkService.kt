@@ -19,6 +19,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
@@ -86,6 +87,7 @@ class LinkService : Service() {
     private var server: ServerSocket? = null
     private var caster: Caster? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    private var screenLock: PowerManager.WakeLock? = null
     private var lastAlive = 0L
 
     val casting get() = caster != null
@@ -325,6 +327,7 @@ class LinkService : Service() {
             link.close()
             links.remove(link)
             files.lost(link)
+            ControlService.running?.release()
             lastAlive = System.currentTimeMillis()
             if (turn == mine) linksChanged()
         }
@@ -344,6 +347,8 @@ class LinkService : Service() {
                 pc?.let { store.pcs = store.pcs.map { p -> if (p.address == it.address) p.copy(id = "", key = "") else p } }
                 quit("Máy tính đã xóa điện thoại này khỏi danh sách.")
             }
+            // Chỉ nghe lệnh khi đang chiếu, lúc người dùng biết máy tính đang thấy màn hình.
+            "input" -> caster?.let { c -> v.optJSONArray("e")?.let { ControlService.running?.input(it, c.screen()) } }
             "offer" -> files.offer(link, id, v.optString("name"), v.optLong("size"))
             "end" -> files.end(id)
             "drop" -> files.drop(id)
@@ -358,6 +363,11 @@ class LinkService : Service() {
         if (links.any { it.alive } || waiting) lastAlive = System.currentTimeMillis()
         else if (pc != null && System.currentTimeMillis() - lastAlive > GIVE_UP_MS) quit("Đã ngừng tìm máy tính. Bấm vào máy tính để nối lại.")
         main.postDelayed(::watch, 5000)
+    }
+
+    /** Quyền điều khiển vừa bật hoặc tắt trong phần Trợ năng. */
+    fun controlChanged() {
+        if (casting) best()?.json("""{"t":"control","on":${ControlService.running != null}}""")
     }
 
     // ---- Chiếu ----
@@ -378,6 +388,10 @@ class LinkService : Service() {
         c.start()
         wifiLock = getSystemService(WifiManager::class.java)
             .createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "cast").apply { runCatching { acquire() } }
+        // Màn hình tắt thì hình cũng tắt, mà lúc điều khiển từ máy tính không ai chạm vào điện thoại.
+        @Suppress("DEPRECATION")
+        screenLock = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.SCREEN_DIM_WAKE_LOCK, "dienthoai:cast").apply { acquire(4 * 3600_000L) }
         refresh()
     }
 
@@ -387,6 +401,9 @@ class LinkService : Service() {
         c.stop()
         runCatching { wifiLock?.release() }
         wifiLock = null
+        runCatching { screenLock?.release() }
+        screenLock = null
+        ControlService.running?.release()
         best()?.json("""{"t":"uncast"}""")
         if (pc != null) runCatching { foreground() }
         refresh()
