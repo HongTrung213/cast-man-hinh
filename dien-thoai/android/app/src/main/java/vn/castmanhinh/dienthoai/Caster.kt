@@ -207,6 +207,7 @@ class Caster(
         val packet = ByteBuffer.allocate(10 + head.size + data.size).put(VIDEO.toByte()).put(if (key) 1 else 0).putLong(pts).put(head).put(data)
         current?.media(packet.array())
         flying.addLast(pts)
+        trace("khung ${data.size}${if (key) " đủ" else ""}, chụp trước ${pts - info.presentationTimeUs} us")
     }
 
     private fun startsWithSps(d: ByteArray): Boolean {

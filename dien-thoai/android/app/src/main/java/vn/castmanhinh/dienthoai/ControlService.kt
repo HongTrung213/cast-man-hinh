@@ -107,6 +107,7 @@ class ControlService : AccessibilityService() {
         val time = (at.ms - began).toLong().coerceIn(if (before == null && up) 40 else 10, 250)
         val next = runCatching { before?.continueStroke(path, 0, time, !up) ?: StrokeDescription(path, 0, time, !up) }.getOrNull()
         stroke = if (up) null else next
+        if (BuildConfig.DEBUG) android.util.Log.d("cast", "chạm ${at.y.toInt()} trong $time ms${if (up) ", nhấc" else ""}")
         busy = next != null && dispatchGesture(GestureDescription.Builder().addStroke(next).build(), object : GestureResultCallback() {
             override fun onCompleted(g: GestureDescription?) { busy = false; pump() }
             // Người dùng chạm tay thật vào màn hình thì Android hủy thao tác của máy tính.
