@@ -3,10 +3,14 @@
     <string name="share_name">Gửi sang máy tính</string>
     <string name="control_name">Điều khiển từ máy tính</string>
     <string name="control_about">Cho phép máy tính đã ghép nối chạm, vuốt và gõ chữ trên điện thoại này. Chỉ hoạt động khi bạn đang chiếu màn hình. App không lưu và không gửi nội dung màn hình đi nơi nào khác ngoài máy tính đó.</string>
-    <color name="icon_back">#101317</color>
-    <style name="App" parent="@android:style/Theme.DeviceDefault.NoActionBar">
-        <item name="android:windowBackground">@color/icon_back</item>
-        <item name="android:colorAccent">#4CC38A</item>
-        <item name="android:windowLightStatusBar">false</item>
+    <style name="App" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/light_bars</item>
     </style>
 </resources>

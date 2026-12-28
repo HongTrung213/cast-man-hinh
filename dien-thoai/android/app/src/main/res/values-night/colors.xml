@@ -1,0 +1,16 @@
+<!-- Màu theo vai trò, giống app máy tính (pc/src/trang.html). -->
+<resources>
+    <color name="bg">#11151B</color>
+    <color name="surface">#1A2028</color>
+    <color name="raised">#28313D</color>
+    <color name="line">#323D4B</color>
+    <color name="edge">#75838F</color>
+    <color name="text">#E9EEF4</color>
+    <color name="dim">#A5B1BF</color>
+    <color name="accent">#8DB8FF</color>
+    <color name="on_accent">#0B1D38</color>
+    <color name="soft">#1E3252</color>
+    <color name="ok">#6FD59A</color>
+    <color name="bad">#FF9EA0</color>
+    <bool name="light_bars">false</bool>
+</resources>

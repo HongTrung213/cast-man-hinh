@@ -3,114 +3,245 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a2028" media="(prefers-color-scheme: dark)">
 <title>Điện thoại lên máy tính</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='7' y='1' width='18' height='30' rx='4' fill='%234cc38a'/%3E%3Crect x='10' y='5' width='12' height='20' fill='%23101317'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='7' y='1' width='18' height='30' rx='4' fill='%231b5fc9'/%3E%3Crect x='10' y='5' width='12' height='20' fill='%23fff'/%3E%3C/svg%3E">
 <style>
+/* Màu theo vai trò. App tự theo nền sáng hoặc tối của Windows. */
+:root {
+  color-scheme: light dark;
+  --bg: #f1f4f8; --surface: #fff; --raised: #e6ebf1; --line: #d3dae3; --edge: #7c8999;
+  --text: #17202b; --dim: #4f5d6d; --accent: #1b5fc9; --accent-over: #174fa8; --on-accent: #fff; --soft: #dfeafb;
+  --ok: #14743f; --bad: #b3232c; --bad-soft: #fbe4e5; --warn: #7d4b00; --warn-soft: #fdf0d5;
+  --veil: #17202b99; --r: 8px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #11151b; --surface: #1a2028; --raised: #28313d; --line: #323d4b; --edge: #75838f;
+    --text: #e9eef4; --dim: #a5b1bf; --accent: #8db8ff; --accent-over: #a9caff; --on-accent: #0b1d38; --soft: #1e3252;
+    --ok: #6fd59a; --bad: #ff9ea0; --bad-soft: #43232a; --warn: #f2c368; --warn-soft: #362b12;
+    --veil: #000a;
+  }
+}
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
-body { background: #101317; color: #e8ebef; font: 15px/1.5 "Segoe UI", system-ui, sans-serif; display: flex; flex-direction: column; }
-button, input { font: inherit; color: inherit; }
-button { border: 0; border-radius: 6px; background: #242b33; padding: 8px 14px; cursor: pointer; }
-button:hover { background: #2e3741; }
+body { background: var(--bg); color: var(--text); font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; display: grid; grid-template: auto auto 1fr / 88px 1fr; overflow: hidden; }
+h1, h2, p { margin: 0; }
+h1 { font-size: 18px; font-weight: 600; }
+h2 { font-size: 16px; font-weight: 600; }
+.i { width: 20px; height: 20px; fill: currentColor; flex: none; }
+.dim { color: var(--dim); }
+.bad { color: var(--bad); }
+
+button, input, select { font: inherit; color: inherit; }
+button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 6px 14px; border: 0; border-radius: var(--r); background: var(--raised); cursor: pointer; transition: background-color .15s, color .15s; }
+button:hover { background: color-mix(in srgb, var(--raised), var(--text) 9%); }
+button:active { background: color-mix(in srgb, var(--raised), var(--text) 16%); }
 button:disabled { opacity: .45; cursor: default; }
-button.main { background: #4cc38a; color: #101317; font-weight: 600; }
-button.main:hover { background: #5fd49c; }
-button.small { padding: 4px 10px; font-size: 13px; }
-:focus-visible { outline: 2px solid #4cc38a; outline-offset: 2px; }
-h2 { font-size: 16px; margin: 0; font-weight: 600; }
-.dim { color: #97a1ad; }
-.bad { color: #f0888b; }
-header { display: flex; align-items: center; gap: 4px; padding: 8px 12px; background: #181d23; }
-header button { background: none; color: #97a1ad; }
-header button:hover { background: #242b33; }
-header button[aria-selected=true] { background: #242b33; color: #e8ebef; }
-#status { margin-left: auto; font-size: 13px; text-align: right; }
-.note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 16px; background: #1d3a2e; }
-.note span { flex: 1; min-width: 220px; }
-.note.warn { background: #3a2f1d; }
-main { flex: 1; min-height: 0; }
-#watch { height: 100%; display: flex; flex-direction: column; }
-#box { flex: 1; min-height: 0; position: relative; background: #000; display: grid; place-items: center; }
-#box.idle { background: none; }
-#keys { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; pointer-events: none; }
+button.main { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.main:hover { background: var(--accent-over); }
+button.danger { color: var(--bad); }
+button.danger:hover { background: var(--bad-soft); }
+button.quiet { background: none; }
+button.quiet:hover { background: var(--raised); }
+button.quiet.danger:hover { background: var(--bad-soft); }
+button.lone { width: 36px; padding: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Điều hướng chính ở trái, luôn cùng một chỗ. */
+#menu { grid-row: 1 / -1; background: var(--surface); border-right: 1px solid var(--line); padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+#menu button, #bar button { flex-direction: column; gap: 2px; width: 100%; min-height: 56px; padding: 6px 2px; font-size: 12px; line-height: 1.3; background: none; color: var(--dim); position: relative; }
+#menu button:hover, #bar button:hover { background: var(--raised); color: var(--text); }
+#menu .i, #bar .i { width: 24px; height: 24px; }
+#menu button[aria-current] { background: var(--soft); color: var(--accent); font-weight: 600; }
+#busy { position: absolute; top: 4px; right: 12px; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 12px; line-height: 18px; font-weight: 600; }
+
+#head { grid-column: 2; display: flex; align-items: center; gap: 4px 16px; min-height: 48px; padding: 4px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+#info { font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+#status { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 13px; text-align: right; color: var(--dim); }
+#status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--edge); flex: none; }
+#status.on { color: var(--text); }
+#status.on::before { background: var(--ok); border-color: var(--ok); }
+#status.lost { color: var(--bad); }
+
+#notes { grid-column: 2; }
+.note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 16px; background: var(--warn-soft); border-bottom: 1px solid var(--line); }
+.note > .i { color: var(--warn); }
+.note span { flex: 1; min-width: 200px; }
+.note.ask { background: var(--soft); padding: 14px 16px; }
+.note.ask > .i { color: var(--accent); width: 28px; height: 28px; }
+.note button:not(.main) { background: var(--surface); }
+
+main { grid-column: 2; min-height: 0; min-width: 0; }
+#watch { height: 100%; display: flex; background: var(--bg); }
+#box { flex: 1; min-width: 0; min-height: 0; margin: 12px; position: relative; display: grid; place-items: center; }
+canvas { position: absolute; inset: 0; margin: auto; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); }
 canvas.live { cursor: pointer; touch-action: none; }
-#box.typing canvas { box-shadow: 0 0 0 2px #4cc38a; }
-canvas { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; position: absolute; inset: 0; margin: auto; }
-#guide { max-width: 440px; padding: 24px; }
-#guide ol { padding-left: 22px; margin: 12px 0 0; }
-#guide li { margin-bottom: 8px; }
-#guide button { margin-top: 4px; }
-#bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; background: #181d23; }
-#info { margin-right: auto; font-size: 13px; color: #97a1ad; font-variant-numeric: tabular-nums; }
-#bar label { display: flex; align-items: center; gap: 8px; }
-#vol { width: 100px; accent-color: #4cc38a; }
-.page { height: 100%; overflow: auto; padding: 20px 16px; }
-.page > * { max-width: 860px; margin-left: auto; margin-right: auto; }
-.top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+#box.typing canvas { box-shadow: 0 0 0 3px var(--accent); }
+#keys { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; pointer-events: none; }
+#bar { width: 96px; flex: none; background: var(--surface); border-left: 1px solid var(--line); padding: 8px; display: flex; flex-direction: column; gap: 4px; overflow: auto; }
+#nav { display: contents; }
+#nav::after { content: ""; flex: none; height: 1px; background: var(--line); margin: 4px 8px; }
+#volbox { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 2px; font-size: 12px; color: var(--dim); }
+#vol { width: 72px; margin: 0; accent-color: var(--accent); }
+#bar #stop { margin-top: auto; color: var(--bad); }
+#bar #stop:hover { background: var(--bad-soft); }
+
+/* Khi chưa chiếu: một khung điện thoại rỗng ở đúng chỗ hình sẽ hiện. */
+#guide { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 24px 40px; max-height: 100%; overflow: auto; padding: 8px; }
+.frame { width: 168px; height: 348px; border: 2px solid var(--edge); border-radius: 24px; display: grid; place-items: center; color: var(--dim); flex: none; }
+.frame .i { width: 56px; height: 56px; }
+.frame.ready { border-color: var(--accent); color: var(--accent); }
+.steps { width: 360px; max-width: 100%; }
+.steps > h2 { font-size: 22px; line-height: 1.3; }
+.steps > p { margin-top: 8px; }
+.steps > button { margin-top: 20px; }
+.steps ol { list-style: none; counter-reset: n; margin: 16px 0 0; padding: 0; }
+.steps li { counter-increment: n; position: relative; padding: 0 0 16px 40px; }
+.steps li::before { content: counter(n); position: absolute; left: 0; top: -1px; width: 26px; height: 26px; border-radius: 50%; background: var(--soft); color: var(--accent); font-size: 14px; font-weight: 600; line-height: 26px; text-align: center; }
+.steps li:not(:last-child)::after { content: ""; position: absolute; left: 12px; top: 29px; bottom: 5px; width: 2px; background: var(--line); }
+
+.page { height: 100%; overflow: auto; padding: 24px; }
+.page > * { max-width: 840px; margin-left: auto; margin-right: auto; }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; min-height: 36px; }
 .top h2 { margin-right: auto; }
-#drop { border: 1px dashed #3a4450; border-radius: 8px; padding: 20px; margin-bottom: 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; text-align: center; }
-#drop.over, body.drag #drop { border-color: #4cc38a; background: #16241e; }
-.row { display: flex; align-items: center; gap: 8px 12px; padding: 10px 0; border-top: 1px solid #242b33; flex-wrap: wrap; }
-.row .what { flex: 1; min-width: 200px; overflow-wrap: anywhere; }
-.row small { display: block; font-size: 13px; }
-progress { width: 100%; height: 6px; accent-color: #4cc38a; display: block; margin-top: 6px; }
-select { font: inherit; color: inherit; background: #242b33; border: 0; border-radius: 6px; padding: 8px; max-width: 220px; }
-input[type=text] { background: #101317; border: 1px solid #3a4450; border-radius: 6px; padding: 5px 8px; width: 100%; max-width: 280px; }
-dialog { background: #181d23; color: inherit; border: 1px solid #3a4450; border-radius: 10px; padding: 20px; max-width: 400px; }
-dialog::backdrop { background: #000a; }
-dialog p { margin: 0 0 16px; }
+#drop { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+#drop p { flex: 1; min-width: 200px; }
+#drop p small { display: block; font-size: 13px; color: var(--dim); }
+select, input[type=text] { background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r); min-height: 36px; padding: 4px 10px; }
+select { max-width: 240px; }
+input[type=text] { width: 100%; max-width: 300px; }
+.list { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.list:empty { display: none; }
+#moving { margin-bottom: 12px; }
+.row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px 10px 16px; }
+.row + .row { border-top: 1px solid var(--line); }
+.row > .i { width: 24px; height: 24px; color: var(--dim); margin-right: 6px; }
+.row .what { flex: 1; min-width: 180px; overflow-wrap: anywhere; }
+.row small { display: block; font-size: 13px; font-variant-numeric: tabular-nums; }
+progress { appearance: none; width: 100%; height: 6px; display: block; margin-top: 6px; border: 0; border-radius: 3px; background: var(--raised); overflow: hidden; }
+progress::-webkit-progress-bar { background: var(--raised); }
+progress::-webkit-progress-value { background: var(--accent); }
+.empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 40px 24px; text-align: center; color: var(--dim); }
+.empty > .i { width: 40px; height: 40px; }
+.empty button { margin-top: 8px; color: var(--text); }
+
+dialog { background: var(--surface); color: inherit; border: 1px solid var(--line); border-radius: 12px; padding: 24px; width: 480px; max-width: calc(100% - 32px); box-shadow: 0 12px 32px #0003; }
+dialog::backdrop { background: var(--veil); }
+dialog p { margin-bottom: 20px; font-size: 16px; overflow-wrap: anywhere; }
 dialog div { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-#say { position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%); background: #2e3741; border-radius: 6px; padding: 8px 14px; }
+#say { position: fixed; bottom: 24px; left: calc(50% + 44px); transform: translateX(-50%); background: var(--text); color: var(--bg); border-radius: var(--r); padding: 10px 16px; max-width: calc(100% - 140px); z-index: 2; }
+#over { position: fixed; inset: 0; z-index: 3; display: none; place-items: center; pointer-events: none; background: var(--veil); }
+body.drag #over { display: grid; }
+#over p { display: flex; align-items: center; gap: 12px; padding: 24px 32px; border-radius: 12px; border: 2px dashed var(--accent); background: var(--surface); font-size: 18px; font-weight: 600; }
+#over .i { width: 32px; height: 32px; color: var(--accent); }
+
+/* Cửa sổ hẹp: hai cột nút chuyển thành hai hàng trên dưới. */
+@media (max-width: 640px) {
+  body { grid-template: auto auto 1fr auto / 1fr; }
+  #menu { grid-row: 4; flex-direction: row; border: 0; border-top: 1px solid var(--line); padding: 4px 8px; }
+  #head, #notes, main { grid-column: 1; }
+  #watch { flex-direction: column; }
+  #bar { width: auto; flex-direction: row; border: 0; border-top: 1px solid var(--line); padding: 4px 8px; }
+  #bar button { min-width: 64px; flex: 1 0 64px; }
+  #nav::after { height: auto; width: 1px; margin: 8px 0; }
+  #bar #stop { margin: 0; }
+  #info { display: none; }
+  .page { padding: 16px; }
+  .frame { display: none; }
+  #say { left: 50%; bottom: 88px; max-width: calc(100% - 32px); }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (forced-colors: active) { #menu button[aria-current] { border: 2px solid Highlight; } }
 </style>
 </head>
 <body>
-<header role="tablist">
-  <button role="tab" data-tab="watch">Màn hình</button>
-  <button role="tab" data-tab="files">Tệp</button>
-  <button role="tab" data-tab="devices">Thiết bị</button>
-  <span id="status" class="dim" role="status"></span>
+<svg hidden aria-hidden="true">
+<symbol id="i-screen" viewBox="0 0 256 256"><path d="M208,40H48A24,24,0,0,0,24,64V176a24,24,0,0,0,24,24H208a24,24,0,0,0,24-24V64A24,24,0,0,0,208,40Zm8,136a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V64a8,8,0,0,1,8-8H208a8,8,0,0,1,8,8Zm-48,48a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,224Z"/></symbol>
+<symbol id="i-files" viewBox="0 0 256 256"><path d="M216,72H131.31L104,44.69A15.86,15.86,0,0,0,92.69,40H40A16,16,0,0,0,24,56V200.62A15.4,15.4,0,0,0,39.38,216H216.89A15.13,15.13,0,0,0,232,200.89V88A16,16,0,0,0,216,72ZM40,56H92.69l16,16H40ZM216,200H40V88H216Z"/></symbol>
+<symbol id="i-phone" viewBox="0 0 256 256"><path d="M176,16H80A24,24,0,0,0,56,40V216a24,24,0,0,0,24,24h96a24,24,0,0,0,24-24V40A24,24,0,0,0,176,16ZM72,64H184V192H72Zm8-32h96a8,8,0,0,1,8,8v8H72V40A8,8,0,0,1,80,32Zm96,192H80a8,8,0,0,1-8-8v-8H184v8A8,8,0,0,1,176,224Z"/></symbol>
+<symbol id="i-back" viewBox="0 0 256 256"><path d="M224,128a8,8,0,0,1-8,8H59.31l58.35,58.34a8,8,0,0,1-11.32,11.32l-72-72a8,8,0,0,1,0-11.32l72-72a8,8,0,0,1,11.32,11.32L59.31,120H216A8,8,0,0,1,224,128Z"/></symbol>
+<symbol id="i-home" viewBox="0 0 256 256"><path d="M219.31,108.68l-80-80a16,16,0,0,0-22.62,0l-80,80A15.87,15.87,0,0,0,32,120v96a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V160h32v56a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V120A15.87,15.87,0,0,0,219.31,108.68ZM208,208H160V152a8,8,0,0,0-8-8H104a8,8,0,0,0-8,8v56H48V120l80-80,80,80Z"/></symbol>
+<symbol id="i-recents" viewBox="0 0 256 256"><path d="M104,40H56A16,16,0,0,0,40,56v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,104,40Zm0,64H56V56h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm0,64H152V56h48v48Zm-96,32H56a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,104,136Zm0,64H56V152h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,200,136Zm0,64H152V152h48v48Z"/></symbol>
+<symbol id="i-notes" viewBox="0 0 256 256"><path d="M221.8,175.94C216.25,166.38,208,139.33,208,104a80,80,0,1,0-160,0c0,35.34-8.26,62.38-13.81,71.94A16,16,0,0,0,48,200H88.81a40,40,0,0,0,78.38,0H208a16,16,0,0,0,13.8-24.06ZM128,216a24,24,0,0,1-22.62-16h45.24A24,24,0,0,1,128,216ZM48,184c7.7-13.24,16-43.92,16-80a64,64,0,1,1,128,0c0,36.05,8.28,66.73,16,80Z"/></symbol>
+<symbol id="i-shot" viewBox="0 0 256 256"><path d="M208,56H180.28L166.65,35.56A8,8,0,0,0,160,32H96a8,8,0,0,0-6.65,3.56L75.71,56H48A24,24,0,0,0,24,80V192a24,24,0,0,0,24,24H208a24,24,0,0,0,24-24V80A24,24,0,0,0,208,56Zm8,136a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V80a8,8,0,0,1,8-8H80a8,8,0,0,0,6.66-3.56L100.28,48h55.43l13.63,20.44A8,8,0,0,0,176,72h32a8,8,0,0,1,8,8ZM128,88a44,44,0,1,0,44,44A44.05,44.05,0,0,0,128,88Zm0,72a28,28,0,1,1,28-28A28,28,0,0,1,128,160Z"/></symbol>
+<symbol id="i-full" viewBox="0 0 256 256"><path d="M216,48V88a8,8,0,0,1-16,0V56H168a8,8,0,0,1,0-16h40A8,8,0,0,1,216,48ZM88,200H56V168a8,8,0,0,0-16,0v40a8,8,0,0,0,8,8H88a8,8,0,0,0,0-16Zm120-40a8,8,0,0,0-8,8v32H168a8,8,0,0,0,0,16h40a8,8,0,0,0,8-8V168A8,8,0,0,0,208,160ZM88,40H48a8,8,0,0,0-8,8V88a8,8,0,0,0,16,0V56H88a8,8,0,0,0,0-16Z"/></symbol>
+<symbol id="i-stop" viewBox="0 0 256 256"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216ZM160,88H96a8,8,0,0,0-8,8v64a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V96A8,8,0,0,0,160,88Zm-8,64H104V104h48Z"/></symbol>
+<symbol id="i-sound" viewBox="0 0 256 256"><path d="M155.51,24.81a8,8,0,0,0-8.42.88L77.25,80H32A16,16,0,0,0,16,96v64a16,16,0,0,0,16,16H77.25l69.84,54.31A8,8,0,0,0,160,224V32A8,8,0,0,0,155.51,24.81ZM32,96H72v64H32ZM144,207.64,88,164.09V91.91l56-43.55Zm54-106.08a40,40,0,0,1,0,52.88,8,8,0,0,1-12-10.58,24,24,0,0,0,0-31.72,8,8,0,0,1,12-10.58ZM248,128a79.9,79.9,0,0,1-20.37,53.34,8,8,0,0,1-11.92-10.67,64,64,0,0,0,0-85.33,8,8,0,1,1,11.92-10.67A79.83,79.83,0,0,1,248,128Z"/></symbol>
+<symbol id="i-mute" viewBox="0 0 256 256"><path d="M53.92,34.62A8,8,0,1,0,42.08,45.38L73.55,80H32A16,16,0,0,0,16,96v64a16,16,0,0,0,16,16H77.25l69.84,54.31A8,8,0,0,0,160,224V175.09l42.08,46.29a8,8,0,1,0,11.84-10.76ZM32,96H72v64H32ZM144,207.64,88,164.09V95.89l56,61.6Zm42-63.77a24,24,0,0,0,0-31.72,8,8,0,1,1,12-10.57,40,40,0,0,1,0,52.88,8,8,0,0,1-12-10.59Zm-80.16-76a8,8,0,0,1,1.4-11.23l39.85-31A8,8,0,0,1,160,32v74.83a8,8,0,0,1-16,0V48.36l-26.94,21A8,8,0,0,1,105.84,67.91ZM248,128a79.9,79.9,0,0,1-20.37,53.34,8,8,0,0,1-11.92-10.67,64,64,0,0,0,0-85.33,8,8,0,1,1,11.92-10.67A79.83,79.83,0,0,1,248,128Z"/></symbol>
+<symbol id="i-bt" viewBox="0 0 256 256"><path d="M196.8,169.6,141.33,128,196.8,86.4a8,8,0,0,0,0-12.8l-64-48A8,8,0,0,0,120,32v80L68.8,73.6a8,8,0,0,0-9.6,12.8L114.67,128,59.2,169.6a8,8,0,1,0,9.6,12.8L120,144v80a8,8,0,0,0,12.8,6.4l64-48a8,8,0,0,0,0-12.8ZM136,48l42.67,32L136,112Zm0,160V144l42.67,32Z"/></symbol>
+<symbol id="i-wifi" viewBox="0 0 256 256"><path d="M140,204a12,12,0,1,1-12-12A12,12,0,0,1,140,204ZM237.08,87A172,172,0,0,0,18.92,87,8,8,0,0,0,29.08,99.37a156,156,0,0,1,197.84,0A8,8,0,0,0,237.08,87ZM205,122.77a124,124,0,0,0-153.94,0A8,8,0,0,0,61,135.31a108,108,0,0,1,134.06,0,8,8,0,0,0,11.24-1.3A8,8,0,0,0,205,122.77Zm-32.26,35.76a76.05,76.05,0,0,0-89.42,0,8,8,0,0,0,9.42,12.94,60,60,0,0,1,70.58,0,8,8,0,1,0,9.42-12.94Z"/></symbol>
+<symbol id="i-send" viewBox="0 0 256 256"><path d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0ZM93.66,77.66,120,51.31V144a8,8,0,0,0,16,0V51.31l26.34,26.35a8,8,0,0,0,11.32-11.32l-40-40a8,8,0,0,0-11.32,0l-40,40A8,8,0,0,0,93.66,77.66Z"/></symbol>
+<symbol id="i-open" viewBox="0 0 256 256"><path d="M224,104a8,8,0,0,1-16,0V59.32l-66.33,66.34a8,8,0,0,1-11.32-11.32L196.68,48H152a8,8,0,0,1,0-16h64a8,8,0,0,1,8,8Zm-40,24a8,8,0,0,0-8,8v72H48V80h72a8,8,0,0,0,0-16H48A16,16,0,0,0,32,80V208a16,16,0,0,0,16,16H176a16,16,0,0,0,16-16V136A8,8,0,0,0,184,128Z"/></symbol>
+<symbol id="i-where" viewBox="0 0 256 256"><path d="M245,110.64A16,16,0,0,0,232,104H216V88a16,16,0,0,0-16-16H130.67L102.94,51.2a16.14,16.14,0,0,0-9.6-3.2H40A16,16,0,0,0,24,64V208h0a8,8,0,0,0,8,8H211.1a8,8,0,0,0,7.59-5.47l28.49-85.47A16.05,16.05,0,0,0,245,110.64ZM93.34,64,123.2,86.4A8,8,0,0,0,128,88h72v16H69.77a16,16,0,0,0-15.18,10.94L40,158.7V64Zm112,136H43.1l26.67-80H232Z"/></symbol>
+<symbol id="i-trash" viewBox="0 0 256 256"><path d="M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM96,40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96Zm96,168H64V64H192ZM112,104v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z"/></symbol>
+<symbol id="i-edit" viewBox="0 0 256 256"><path d="M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM92.69,208H48V163.31l88-88L180.69,120ZM192,108.68,147.31,64l24-24L216,84.68Z"/></symbol>
+<symbol id="i-cancel" viewBox="0 0 256 256"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"/></symbol>
+<symbol id="i-eye" viewBox="0 0 256 256"><path d="M247.31,124.76c-.35-.79-8.82-19.58-27.65-38.41C194.57,61.26,162.88,48,128,48S61.43,61.26,36.34,86.35C17.51,105.18,9,124,8.69,124.76a8,8,0,0,0,0,6.5c.35.79,8.82,19.57,27.65,38.4C61.43,194.74,93.12,208,128,208s66.57-13.26,91.66-38.34c18.83-18.83,27.3-37.61,27.65-38.4A8,8,0,0,0,247.31,124.76ZM128,192c-30.78,0-57.67-11.19-79.93-33.25A133.47,133.47,0,0,1,25,128,133.33,133.33,0,0,1,48.07,97.25C70.33,75.19,97.22,64,128,64s57.67,11.19,79.93,33.25A133.46,133.46,0,0,1,231.05,128C223.84,141.46,192.43,192,128,192Zm0-112a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Z"/></symbol>
+<symbol id="i-warn" viewBox="0 0 256 256"><path d="M236.8,188.09,149.35,36.22h0a24.76,24.76,0,0,0-42.7,0L19.2,188.09a23.51,23.51,0,0,0,0,23.72A24.35,24.35,0,0,0,40.55,224h174.9a24.35,24.35,0,0,0,21.33-12.19A23.51,23.51,0,0,0,236.8,188.09ZM222.93,203.8a8.5,8.5,0,0,1-7.48,4.2H40.55a8.5,8.5,0,0,1-7.48-4.2,7.59,7.59,0,0,1,0-7.72L120.52,44.21a8.75,8.75,0,0,1,15,0l87.45,151.87A7.59,7.59,0,0,1,222.93,203.8ZM120,144V104a8,8,0,0,1,16,0v40a8,8,0,0,1-16,0Zm20,36a12,12,0,1,1-12-12A12,12,0,0,1,140,180Z"/></symbol>
+<symbol id="i-file" viewBox="0 0 256 256"><path d="M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Z"/></symbol>
+<symbol id="i-image" viewBox="0 0 256 256"><path d="M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40Zm0,16V158.75l-26.07-26.06a16,16,0,0,0-22.63,0l-20,20-44-44a16,16,0,0,0-22.62,0L40,149.37V56ZM40,172l52-52,80,80H40Zm176,28H194.63l-36-36,20-20L216,181.38V200ZM144,100a12,12,0,1,1,12,12A12,12,0,0,1,144,100Z"/></symbol>
+<symbol id="i-video" viewBox="0 0 256 256"><path d="M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM40,88h80v80H40Zm96-16V56h32V72Zm-16,0H88V56h32Zm0,112v16H88V184Zm16,0h32v16H136Zm0-16V88h80v80Zm80-96H184V56h32ZM72,56V72H40V56ZM40,184H72v16H40Zm176,16H184V184h32v16Z"/></symbol>
+<symbol id="i-music" viewBox="0 0 256 256"><path d="M210.3,56.34l-80-24A8,8,0,0,0,120,40V148.26A48,48,0,1,0,136,184V98.75l69.7,20.91A8,8,0,0,0,216,112V64A8,8,0,0,0,210.3,56.34ZM88,216a32,32,0,1,1,32-32A32,32,0,0,1,88,216ZM200,101.25l-64-19.2V50.75L200,70Z"/></symbol>
+<symbol id="i-text" viewBox="0 0 256 256"><path d="M213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V88A8,8,0,0,0,213.66,82.34ZM160,51.31,188.69,80H160ZM200,216H56V40h88V88a8,8,0,0,0,8,8h48V216Zm-32-80a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,136Zm0,32a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,168Z"/></symbol>
+<symbol id="i-zip" viewBox="0 0 256 256"><path d="M184,144H168a8,8,0,0,0-8,8v56a8,8,0,0,0,16,0v-8h8a28,28,0,0,0,0-56Zm0,40h-8V160h8a12,12,0,0,1,0,24Zm-48-32v56a8,8,0,0,1-16,0V152a8,8,0,0,1,16,0ZM96,208a8,8,0,0,1-8,8H56a8,8,0,0,1-7-12l25.16-44H56a8,8,0,0,1,0-16H88a8,8,0,0,1,7,12L69.79,200H88A8,8,0,0,1,96,208ZM213.66,82.34l-56-56A8,8,0,0,0,152,24H56A16,16,0,0,0,40,40v72a8,8,0,0,0,16,0V40h88V88a8,8,0,0,0,8,8h48v16a8,8,0,0,0,16,0V88A8,8,0,0,0,213.66,82.34ZM160,80V51.31L188.69,80Z"/></symbol>
+<symbol id="i-link" viewBox="0 0 256 256"><path d="M240,88.23a54.43,54.43,0,0,1-16,37L189.25,160a54.27,54.27,0,0,1-38.63,16h-.05A54.63,54.63,0,0,1,96,119.84a8,8,0,0,1,16,.45A38.62,38.62,0,0,0,150.58,160h0a38.39,38.39,0,0,0,27.31-11.31l34.75-34.75a38.63,38.63,0,0,0-54.63-54.63l-11,11A8,8,0,0,1,135.7,59l11-11A54.65,54.65,0,0,1,224,48,54.86,54.86,0,0,1,240,88.23ZM109,185.66l-11,11A38.41,38.41,0,0,1,70.6,208h0a38.63,38.63,0,0,1-27.29-65.94L78,107.31A38.63,38.63,0,0,1,144,135.71a8,8,0,0,0,16,.45A54.86,54.86,0,0,0,144,96a54.65,54.65,0,0,0-77.27,0L32,130.75A54.62,54.62,0,0,0,70.56,224h0a54.28,54.28,0,0,0,38.64-16l11-11A8,8,0,0,0,109,185.66Z"/></symbol>
+<symbol id="i-cast" viewBox="0 0 256 256"><path d="M232,56V200a16,16,0,0,1-16,16H144a8,8,0,0,1,0-16h72V56H40V96a8,8,0,0,1-16,0V56A16,16,0,0,1,40,40H216A16,16,0,0,1,232,56ZM32,184a8,8,0,0,0,0,16,8,8,0,0,1,8,8,8,8,0,0,0,16,0A24,24,0,0,0,32,184Zm0-32a8,8,0,0,0,0,16,40,40,0,0,1,40,40,8,8,0,0,0,16,0A56.06,56.06,0,0,0,32,152Zm0-32a8,8,0,0,0,0,16,72.08,72.08,0,0,1,72,72,8,8,0,0,0,16,0A88.1,88.1,0,0,0,32,120Z"/></symbol>
+<symbol id="i-clear" viewBox="0 0 256 256"><path d="M235.5,216.81c-22.56-11-35.5-34.58-35.5-64.8V134.73a15.94,15.94,0,0,0-10.09-14.87L165,110a8,8,0,0,1-4.48-10.34l21.32-53a28,28,0,0,0-16.1-37,28.14,28.14,0,0,0-35.82,16,.61.61,0,0,0,0,.12L108.9,79a8,8,0,0,1-10.37,4.49L73.11,73.14A15.89,15.89,0,0,0,55.74,76.8C34.68,98.45,24,123.75,24,152a111.45,111.45,0,0,0,31.18,77.53A8,8,0,0,0,61,232H232a8,8,0,0,0,3.5-15.19ZM67.14,88l25.41,10.3a24,24,0,0,0,31.23-13.45l21-53c2.56-6.11,9.47-9.27,15.43-7a12,12,0,0,1,6.88,15.92L145.69,93.76a24,24,0,0,0,13.43,31.14L184,134.73V152c0,.33,0,.66,0,1L55.77,101.71A108.84,108.84,0,0,1,67.14,88Zm48,128a87.53,87.53,0,0,1-24.34-42,8,8,0,0,0-15.49,4,105.16,105.16,0,0,0,18.36,38H64.44A95.54,95.54,0,0,1,40,152a85.9,85.9,0,0,1,7.73-36.29l137.8,55.12c3,18,10.56,33.48,21.89,45.16Z"/></symbol>
+</svg>
+<nav id="menu" aria-label="Mục chính">
+  <button data-tab="watch"><svg class="i" aria-hidden="true"><use href="#i-screen"/></svg>Màn hình</button>
+  <button data-tab="files"><svg class="i" aria-hidden="true"><use href="#i-files"/></svg>Tệp<span id="busy" hidden></span></button>
+  <button data-tab="devices"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg>Thiết bị</button>
+</nav>
+<header id="head">
+  <h1 id="title"></h1>
+  <span id="info"></span>
+  <span id="status" role="status"></span>
 </header>
-<div id="notes"></div>
+<div id="notes" aria-live="polite"></div>
 <main>
-  <section id="watch">
+  <section id="watch" aria-labelledby="title">
     <div id="box" class="idle">
       <div id="guide"></div>
       <canvas id="canvas" hidden></canvas>
       <textarea id="keys" tabindex="-1" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Gõ vào điện thoại"></textarea>
     </div>
-    <div id="bar" hidden>
-      <span id="info"></span>
+    <div id="bar" role="group" aria-label="Nút cho điện thoại đang chiếu" hidden>
       <span id="nav" hidden>
-        <button data-key="back" title="Chuột phải trên hình">Quay lại</button>
-        <button data-key="home" title="Chuột giữa trên hình">Trang chủ</button>
-        <button data-key="recents">Đa nhiệm</button>
-        <button data-key="notes">Thông báo</button>
+        <button data-key="back" title="Quay lại (chuột phải trên hình)"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg>Quay lại</button>
+        <button data-key="home" title="Trang chủ (chuột giữa trên hình)"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg>Trang chủ</button>
+        <button data-key="recents" title="Các app đang mở"><svg class="i" aria-hidden="true"><use href="#i-recents"/></svg>Đa nhiệm</button>
+        <button data-key="notes" title="Kéo thanh thông báo xuống"><svg class="i" aria-hidden="true"><use href="#i-notes"/></svg>Thông báo</button>
       </span>
-      <button id="loud" hidden>Bật tiếng</button>
-      <label>Âm lượng <input id="vol" type="range" min="0" max="1" step="0.05" value="1"></label>
-      <button id="shot">Chụp ảnh</button>
-      <button id="full">Toàn màn hình</button>
-      <button id="stop">Dừng</button>
+      <button id="shot" title="Lưu hình đang thấy thành tệp PNG"><svg class="i" aria-hidden="true"><use href="#i-shot"/></svg>Chụp ảnh</button>
+      <button id="full" title="Phóng toàn màn hình, bấm Esc để thoát"><svg class="i" aria-hidden="true"><use href="#i-full"/></svg>Phóng to</button>
+      <button id="loud" hidden><svg class="i" aria-hidden="true"><use href="#i-mute"/></svg>Bật tiếng</button>
+      <label id="volbox" hidden><svg class="i" aria-hidden="true"><use href="#i-sound"/></svg>Âm lượng<input id="vol" type="range" min="0" max="1" step="0.05" value="1"></label>
+      <button id="stop"><svg class="i" aria-hidden="true"><use href="#i-stop"/></svg>Dừng chiếu</button>
     </div>
   </section>
-  <section id="files" class="page" hidden>
+  <section id="files" class="page" aria-labelledby="title" hidden>
     <div id="drop">
-      <span>Kéo tệp vào đây để gửi sang</span>
+      <p>Gửi tệp sang điện thoại<small>Chọn tệp, hoặc kéo tệp vào bất kỳ chỗ nào trong cửa sổ này.</small></p>
       <select id="to" aria-label="Điện thoại nhận"></select>
-      <button id="pick" class="main">Chọn tệp</button>
+      <button id="pick" class="main"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg>Chọn tệp</button>
       <input id="chooser" type="file" multiple hidden>
     </div>
-    <div class="top"><h2>Lịch sử</h2><button id="folder" class="small">Mở thư mục nhận</button><button id="clear" class="small">Xóa lịch sử</button></div>
-    <div id="moving"></div>
-    <div id="past"></div>
+    <div class="top"><h2>Lịch sử</h2><button id="folder" class="quiet"><svg class="i" aria-hidden="true"><use href="#i-where"/></svg>Mở thư mục nhận</button><button id="clear" class="quiet"><svg class="i" aria-hidden="true"><use href="#i-clear"/></svg>Xóa lịch sử</button></div>
+    <div id="moving" class="list"></div>
+    <div id="past" class="list"></div>
   </section>
-  <section id="devices" class="page" hidden>
-    <div class="top"><h2>Điện thoại đã ghép nối</h2><button id="bt" class="small">Cài đặt Bluetooth</button></div>
-    <div id="phones"></div>
+  <section id="devices" class="page" aria-labelledby="title" hidden>
+    <div class="top"><h2>Điện thoại đã ghép nối</h2><button id="bt" class="quiet"><svg class="i" aria-hidden="true"><use href="#i-bt"/></svg>Cài đặt Bluetooth</button></div>
+    <div id="phones" class="list"></div>
   </section>
 </main>
-<dialog id="ask"><p id="question"></p><div id="choices"></div></dialog>
+<dialog id="ask" aria-labelledby="question"><p id="question"></p><div id="choices"></div></dialog>
+<div id="over" aria-hidden="true"><p><svg class="i" aria-hidden="true"><use href="#i-send"/></svg><span id="overtext"></span></p></div>
 <div id="say" role="alert" hidden></div>
 <script>
 'use strict';
@@ -123,6 +254,19 @@ function el(tag, props = {}, ...kids) {
   e.append(...kids.filter(k => k != null));
   return e;
 }
+/** Icon lấy từ bộ Phosphor, khai báo ở đầu trang. */
+function icon(name) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  s.setAttribute('class', 'i');
+  s.setAttribute('aria-hidden', 'true');
+  u.setAttribute('href', '#i-' + name);
+  s.append(u);
+  return s;
+}
+const button = (name, label, onclick, className = '') => el('button', { onclick, className }, name && icon(name), label);
+/** Nút chỉ có icon, tên nằm ở chú thích. */
+const lone = (name, label, onclick, className = '') => el('button', { onclick, className: 'lone quiet ' + className, title: label, ariaLabel: label }, icon(name));
+const empty = (name, text, more) => el('div', { className: 'empty' }, icon(name), el('p', { textContent: text }), more);
 const post = (path, body) => fetch(path, { method: 'POST', headers: { 'x-khoa': key }, body });
 async function act(lam, more = {}) {
   const r = await post('/lenh', JSON.stringify({ lam, ...more })).catch(() => null);
@@ -135,13 +279,13 @@ function say(text) {
   clearTimeout(sayTimer);
   sayTimer = setTimeout(() => $('say').hidden = true, 4000);
 }
-/** Hỏi lại trước việc khó làm ngược. Trả về giá trị của nút được bấm. */
+/** Hỏi lại trước việc khó làm ngược. Trả về giá trị của nút được bấm. Nút Thôi đứng đầu nên được chọn sẵn. */
 function ask(question, choices) {
   return new Promise(done => {
     let answer = null;
     $('question').textContent = question;
-    $('choices').replaceChildren(...[...choices, ['Thôi', null]].map(([label, value]) =>
-      el('button', { textContent: label, onclick: () => { answer = value; $('ask').close(); } })));
+    $('choices').replaceChildren(...[['Thôi', null, ''], ...choices].map(([label, value, className = 'danger']) =>
+      el('button', { textContent: label, className, onclick: () => { answer = value; $('ask').close(); } })));
     $('ask').onclose = () => done(answer);
     $('ask').showModal();
   });
@@ -156,9 +300,11 @@ function size(n) {
 // ---- Thẻ ----
 function tab(name) {
   for (const b of document.querySelectorAll('[data-tab]')) {
-    b.setAttribute('aria-selected', b.dataset.tab === name);
+    if (b.dataset.tab === name) { b.setAttribute('aria-current', 'page'); $('title').textContent = b.childNodes[1].textContent; }
+    else b.removeAttribute('aria-current');
     $(b.dataset.tab).hidden = b.dataset.tab !== name;
   }
+  $('info').hidden = name !== 'watch';
 }
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => tab(b.dataset.tab));
 tab('watch');
@@ -221,6 +367,7 @@ function blank() {
   finger = false;
   wheel = null;
   $('bar').hidden = true;
+  $('info').textContent = '';
 }
 
 // ---- Tiếng ----
@@ -230,7 +377,7 @@ function closeSound() {
   if (sound.decoder.state !== 'closed') sound.decoder.close();
   sound.ctx.close();
   sound = null;
-  $('loud').hidden = true;
+  $('loud').hidden = $('volbox').hidden = true;
 }
 /** Gói đầu là cấu hình (thời điểm toàn bit 1), sau đó là AAC. */
 function audio(d) {
@@ -262,6 +409,7 @@ function audio(d) {
     s.decoder.configure({ codec: 'mp4a.40.2', sampleRate: rate, numberOfChannels: (data[1] >> 3) & 15, description: data });
     ctx.onstatechange = () => $('loud').hidden = ctx.state === 'running';
     $('loud').hidden = ctx.state === 'running';
+    $('volbox').hidden = false;
   } else if (sound && sound.decoder.state === 'configured') {
     sound.decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: Number(at), data }));
   }
@@ -298,6 +446,7 @@ async function listen() {
       }
     } catch {}
     blank();
+    $('status').className = 'lost';
     $('status').textContent = 'Mất liên lạc với app. Hãy mở lại từ biểu tượng ở khay.';
     await new Promise(r => setTimeout(r, 700));
   }
@@ -430,20 +579,21 @@ function draw() {
   const before = casting;
   casting = state.devices.find(d => d.casting) || null;
   if (casting && !before) tab('watch');
+  $('status').className = live.length ? 'on' : '';
   $('status').textContent = live.length ? live.map(d => `${d.name} · ${WAY[d.way]}`).join(', ') : 'Chưa có điện thoại nào đang nối';
 
   part('notes', [state.pending, state.bluetooth, !!casting, state.control], () => {
-    const list = state.pending.map(p => el('div', { className: 'note' },
-      el('span', { textContent: `“${p.name}” muốn kết nối với máy tính này. Chỉ cho phép nếu đó là điện thoại của bạn.` }),
+    const list = state.pending.map(p => el('div', { className: 'note ask' },
+      icon('phone'), el('span', { textContent: `“${p.name}” muốn kết nối với máy tính này. Chỉ cho phép nếu đó là điện thoại của bạn.` }),
       el('button', { textContent: 'Từ chối', onclick: () => act('cho', { key: p.token, co: false }) }),
       el('button', { textContent: 'Cho phép', className: 'main', onclick: () => act('cho', { key: p.token, co: true }) })));
-    if (state.bluetooth !== 'on') list.push(el('div', { className: 'note warn' },
-      el('span', { textContent: state.bluetooth === 'off'
+    if (state.bluetooth !== 'on') list.push(el('div', { className: 'note' },
+      icon('bt'), el('span', { textContent: state.bluetooth === 'off'
         ? 'Máy tính chưa bật Bluetooth hoặc không có Bluetooth. Máy bàn có thể cần cắm thêm USB Bluetooth.'
         : 'Windows chưa cho app dùng Bluetooth. App đang tự thử lại.' }),
       el('button', { textContent: 'Mở cài đặt Bluetooth', onclick: () => act('bluetooth') })));
-    if (casting && !state.control) list.push(el('div', { className: 'note warn' },
-      el('span', { textContent: 'Đang chỉ xem. Để bấm và gõ được từ đây, mở app trên điện thoại, chọn “Bật quyền điều khiển”.' })));
+    if (casting && !state.control) list.push(el('div', { className: 'note' },
+      icon('eye'), el('span', { textContent: 'Đang chỉ xem. Để bấm và gõ được từ đây, mở app trên điện thoại, chọn “Bật quyền điều khiển”.' })));
     $('nav').hidden = !(casting && state.control);
     canvas.classList.toggle('live', !!(casting && state.control));
     if (!casting || !state.control) $('keys').blur();
@@ -455,25 +605,30 @@ function draw() {
       ? [el('h2', { textContent: `${live[0].name} đã sẵn sàng` }), el('p', { className: 'dim', textContent: 'Trên điện thoại, bấm “Chiếu màn hình”. Hình sẽ hiện ở đây.' })]
       : state.devices.length
         ? [el('h2', { textContent: 'Đang chờ điện thoại' }), el('p', { className: 'dim', textContent: `Mở app trên điện thoại và chọn “${state.pc}”.` })]
-        : [el('h2', { textContent: 'Kết nối điện thoại lần đầu' }), el('ol', { className: 'dim' },
+        : [el('h2', { textContent: 'Kết nối điện thoại lần đầu' }), el('ol', {},
             el('li', { textContent: 'Bấm nút dưới đây và để cửa sổ Bluetooth của Windows mở.' }),
             el('li', { textContent: `Trên điện thoại, vào Bluetooth và ghép đôi với “${state.pc}”.` }),
             el('li', { textContent: 'Mở app trên điện thoại, chọn máy tính này, rồi bấm Cho phép ở đây.' })),
-          el('button', { className: 'main', textContent: 'Mở cài đặt Bluetooth', onclick: () => act('bluetooth') })];
-    $('guide').replaceChildren(...steps);
+          button('bt', 'Mở cài đặt Bluetooth', () => act('bluetooth'), 'main')];
+    $('guide').replaceChildren(
+      el('div', { className: live.length ? 'frame ready' : 'frame' }, icon(live.length ? 'cast' : state.devices.length ? 'link' : 'bt')),
+      el('div', { className: 'steps' }, ...steps));
   });
 
   part('to', live, () => {
     const now = $('to').value;
     $('to').replaceChildren(...(live.length ? live : [{ id: '', name: 'Chưa có điện thoại' }]).map(d => el('option', { value: d.id, textContent: d.name })));
     if (live.some(d => d.id === now)) $('to').value = now;
-    $('pick').disabled = !live.length;
+    $('pick').disabled = $('to').disabled = !live.length;
   });
 
+  $('busy').hidden = !state.transfers.length;
+  $('busy').textContent = state.transfers.length;
+  $('busy').title = 'Số tệp đang chuyển';
   part('moving', state.transfers.map(t => [t.key, t.name]), () => {
-    $('moving').replaceChildren(...state.transfers.map(t => el('div', { className: 'row' },
-      el('div', { className: 'what' }, t.name, el('small', { className: 'dim', id: 'left' + t.key }), el('progress', { id: 'bar' + t.key, max: Math.max(1, t.size) })),
-      el('button', { className: 'small', textContent: 'Hủy', onclick: () => act('huy', { key: t.key }) }))));
+    $('moving').replaceChildren(...state.transfers.map(t => el('div', { className: 'row' }, icon(kind(t.name)),
+      el('div', { className: 'what' }, t.name, el('small', { className: 'dim', id: 'left' + t.key }), el('progress', { id: 'bar' + t.key, max: Math.max(1, t.size), ariaLabel: `Tiến độ ${t.name}` })),
+      lone('cancel', 'Hủy', () => act('huy', { key: t.key })))));
   });
   for (const t of state.transfers) {
     $('bar' + t.key).value = t.done;
@@ -482,37 +637,46 @@ function draw() {
 
   part('past', state.history, () => {
     $('clear').disabled = !state.history.length;
-    $('past').replaceChildren(...(state.history.length ? state.history.map(h => el('div', { className: 'row' },
+    $('past').replaceChildren(...(state.history.length ? state.history.map(h => el('div', { className: 'row' }, icon(kind(h.name)),
       el('div', { className: 'what' }, h.name,
         el('small', { className: h.ok ? 'dim' : 'bad', textContent: [h.ok ? (h.in ? `Nhận từ ${h.dev}` : `Gửi tới ${h.dev}`) : (h.in ? 'Nhận dở, đã bỏ' : 'Gửi không thành công'),
           size(h.size), new Date(h.at * 1000).toLocaleString('vi', { dateStyle: 'short', timeStyle: 'short' })].join(' · ') })),
-      h.file ? el('button', { className: 'small', textContent: 'Mở', onclick: async () => await act('mo', { key: h.key }) || say('Tệp không còn ở chỗ cũ.') }) : null,
-      h.file ? el('button', { className: 'small', textContent: 'Nơi lưu', onclick: async () => await act('cho-chua', { key: h.key }) || say('Tệp không còn ở chỗ cũ.') }) : null,
-      el('button', { className: 'small', textContent: 'Xóa', onclick: () => remove(h) }))) : [el('p', { className: 'dim', textContent: 'Chưa có tệp nào. Tệp gửi từ điện thoại sẽ hiện ở đây.' })]));
+      h.file ? button('open', 'Mở', async () => await act('mo', { key: h.key }) || say('Tệp không còn ở chỗ cũ.'), 'quiet') : null,
+      h.file ? lone('where', 'Mở nơi lưu', async () => await act('cho-chua', { key: h.key }) || say('Tệp không còn ở chỗ cũ.')) : null,
+      lone('trash', 'Xóa', () => remove(h), 'danger'))) : [empty('files', 'Chưa có tệp nào. Tệp gửi và nhận sẽ hiện ở đây.')]));
   });
 
   part('phones', state.devices, () => {
     $('phones').replaceChildren(...(state.devices.length ? state.devices.map(d => {
       const what = el('div', { className: 'what' }, d.name, el('small', { className: 'dim', textContent: d.way ? `Đang nối qua ${WAY[d.way]}${d.casting ? ', đang chiếu' : ''}` : 'Không nối' }));
-      return el('div', { className: 'row' }, what,
-        el('button', { className: 'small', textContent: 'Đổi tên', onclick: e => {
+      return el('div', { className: 'row' }, icon('phone'), what,
+        button('edit', 'Đổi tên', e => {
           const i = el('input', { type: 'text', value: d.name, maxLength: 60, ariaLabel: 'Tên mới' });
           const save = () => { if (i.value.trim() && i.value.trim() !== d.name) act('ten', { id: d.id, ten: i.value }); else { old.phones = ''; draw(); } };
           i.onkeydown = k => { if (k.key === 'Enter') i.blur(); };
           i.onblur = save;
           what.replaceChildren(i);
-          e.target.remove();
+          e.currentTarget.remove();
           i.select();
-        } }),
-        el('button', { className: 'small', textContent: 'Quên', onclick: async () => {
+        }, 'quiet'),
+        button('trash', 'Quên', async () => {
           if (await ask(`Quên “${d.name}”? Lần sau máy này phải được cho phép lại.`, [['Quên', true]])) act('quen', { id: d.id });
-        } }));
-    }) : [el('p', { className: 'dim', textContent: 'Chưa ghép nối điện thoại nào.' })]));
+        }, 'quiet danger'));
+    }) : [empty('phone', 'Chưa ghép nối điện thoại nào.', button('', 'Xem cách kết nối', () => tab('watch')))]));
   });
+}
+/** Icon theo đuôi tệp. */
+function kind(name) {
+  const end = name.split('.').pop().toLowerCase();
+  for (const [k, list] of Object.entries({
+    image: 'jpg jpeg png gif webp heic bmp svg', video: 'mp4 mov mkv webm avi 3gp', music: 'mp3 m4a wav flac ogg aac opus',
+    text: 'pdf doc docx txt xls xlsx ppt pptx csv md', zip: 'zip rar 7z gz tar',
+  })) if (list.split(' ').includes(end)) return k;
+  return 'file';
 }
 async function remove(h) {
   if (!h.file) return act('xoa', { key: h.key, tep: false });
-  const a = await ask(`Xóa “${h.name}”?`, [['Chỉ xóa khỏi lịch sử', 'dong'], ['Chuyển tệp vào Thùng rác', 'tep']]);
+  const a = await ask(`Xóa “${h.name}”?`, [['Chỉ xóa khỏi lịch sử', 'dong', ''], ['Chuyển tệp vào Thùng rác', 'tep']]);
   if (a && !await act('xoa', { key: h.key, tep: a === 'tep' })) say('Không xóa được tệp, có thể tệp đang mở.');
 }
 
@@ -530,7 +694,7 @@ function send(files) {
 $('pick').onclick = () => $('chooser').click();
 $('chooser').onchange = () => { send([...$('chooser').files]); $('chooser').value = ''; };
 let depth = 0;
-addEventListener('dragenter', e => { e.preventDefault(); depth++; document.body.classList.add('drag'); });
+addEventListener('dragenter', e => { e.preventDefault(); depth++; document.body.classList.add('drag'); $('overtext').textContent = $('to').value ? `Thả để gửi sang ${$('to').selectedOptions[0].textContent}` : 'Chưa có điện thoại nào đang nối'; });
 addEventListener('dragleave', () => { if (!--depth) document.body.classList.remove('drag'); });
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => {
@@ -558,7 +722,7 @@ $('shot').onclick = () => canvas.toBlob(b => {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }, 'image/png');
 setInterval(() => {
-  if (casting) $('info').textContent = `${casting.name} · ${WAY[casting.way] || ''} · ${canvas.width}×${canvas.height} · ${frames} hình/giây · ${(bytes * 8 / 1e6).toLocaleString('vi', { maximumFractionDigits: 1 })} Mbps`;
+  if (casting && !canvas.hidden) $('info').textContent = `${WAY[casting.way] || ''} · ${canvas.width}×${canvas.height} · ${frames} hình/giây · ${(bytes * 8 / 1e6).toLocaleString('vi', { maximumFractionDigits: 1 })} Mbps`;
   frames = bytes = 0;
 }, 1000);
 draw();

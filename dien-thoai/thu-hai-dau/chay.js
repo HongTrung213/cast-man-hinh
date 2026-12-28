@@ -234,11 +234,12 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
     adb('shell', 'am', 'start', '-n', 'vn.castmanhinh.dienthoai/.MainActivity');
     await until('đã dừng', () => find(/^Chiếu màn hình$/));
     phoneShot('sau-khi-dung');
-    adb('shell', 'input', 'swipe', '300', '1200', '300', '500', '300');
-    await sleep(800);
-    phoneShot('cuon-xuong');
+    await tap(/^Cài đặt$/);
+    phoneShot('cai-dat');
     await tap(/^Chiếu cả tiếng/);
-    adb('shell', 'input', 'swipe', '300', '500', '300', '1400', '300');
+    await tap(/^Tệp$/);
+    phoneShot('tep');
+    await tap(/^Kết nối$/);
     await tap(/^Chiếu màn hình$/);
     await tap(/^(Start now|Start|Share screen|Start sharing)$/i);
     await page.waitForFunction(() => sound && sound.next > 0, null, { timeout: 20000 });

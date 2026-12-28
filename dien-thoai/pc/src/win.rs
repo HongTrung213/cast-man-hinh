@@ -313,7 +313,7 @@ fn dot_icon(rgb: u32) -> HICON {
             let inside = |l: i32, t: i32, r: i32, b: i32| x >= l && x < r && y >= t && y < b;
             let corner = [(8, 2), (23, 2), (8, 29), (23, 29)].contains(&(x, y));
             let i = ((y * N + x) * 4) as usize;
-            let c = if inside(11, 5, 21, 24) { 0x101317 } else { rgb };
+            let c = if inside(11, 5, 21, 24) { 0xFFFFFF } else { rgb };
             px[i..i + 3].copy_from_slice(&c.to_le_bytes()[..3]);
             px[i + 3] = if inside(8, 2, 24, 30) && !corner { 255 } else { 0 };
         }
@@ -330,7 +330,7 @@ unsafe fn tray(hwnd: HWND, what: NOTIFY_ICON_MESSAGE) {
         uID: 1,
         uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP,
         uCallbackMessage: WM_TRAY,
-        hIcon: HICON(*ICON.get_or_init(|| dot_icon(0x4CC38A).0 as isize) as _),
+        hIcon: HICON(*ICON.get_or_init(|| dot_icon(0x1B5FC9).0 as isize) as _),
         ..Default::default()
     };
     for (to, from) in d.szTip.iter_mut().zip(TITLE.as_wide()) {
