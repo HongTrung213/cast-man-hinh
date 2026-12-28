@@ -8,7 +8,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Chỉ có trong bản debug: các loại ô chữ để bài thử gõ vào từ máy tính. */
+/** Chỉ có trong bản debug: ô chữ để bài thử gõ vào từ máy tính. Thêm `--ez mat true` thì là ô mật khẩu. */
 class TrialActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -23,8 +23,8 @@ class TrialActivity : Activity() {
             setTextColor(-1)
             setOnEditorActionListener { _, _, _ -> seen.text = "$name=$text"; true }
         }, LinearLayout.LayoutParams(-1, 220))
-        box("thường", 0)
-        box("mật khẩu", InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        // Tách hai màn hình vì Android 15 che đen cả cửa sổ có ô mật khẩu khi đang chiếu.
+        if (intent.getBooleanExtra("mat", false)) box("mật khẩu", InputType.TYPE_TEXT_VARIATION_PASSWORD) else box("thường", 0)
         setContentView(page)
     }
 }

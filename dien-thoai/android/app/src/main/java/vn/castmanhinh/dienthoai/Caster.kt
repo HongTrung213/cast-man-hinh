@@ -61,6 +61,14 @@ class Caster(
     private var stale = false
     private var resumedAt = 0L
 
+    // Bộ nén của máy yếu cũng dồn khung: tuổi của khung vừa ra, so với lúc bộ nén chạy kịp nhất.
+    private var age = 0L
+    private var youngest = Long.MAX_VALUE
+    private var outAt = 0L
+    private var behind = 0
+    private var behindAt = 0L
+    private var lighter = 0
+
     private fun trace(what: String) { if (BuildConfig.DEBUG) Log.d("cast", what) }
     private fun nowUs() = SystemClock.elapsedRealtimeNanos() / 1000
 
@@ -123,6 +131,8 @@ class Caster(
         flying.clear()
         paused = false
         stale = false
+        youngest = Long.MAX_VALUE
+        outAt = 0
     }
 
     /** Dựng lại bộ nén theo hướng xoay và đường truyền hiện tại. */
@@ -136,8 +146,8 @@ class Caster(
         soundConfig?.let { to.media(it) }
         source = screen()
         // Bluetooth chỉ tải được khoảng 1-2 Mbps nên hình nhỏ và ít khung hơn.
-        val side = if (to.wifi) quality.side else 480
-        val fps = if (to.wifi) quality.fps else 15
+        val side = (if (to.wifi) quality.side else 480) * (4 - lighter) / 4
+        val fps = (if (to.wifi) quality.fps else 15) * (4 - lighter) / 4
         target = if (to.wifi) quality.bitrate else 900_000
         bitrate = if (to.wifi) target else 600_000
         for (shrink in listOf(1.0, 0.75, 0.5)) {
@@ -207,7 +217,9 @@ class Caster(
         val packet = ByteBuffer.allocate(10 + head.size + data.size).put(VIDEO.toByte()).put(if (key) 1 else 0).putLong(pts).put(head).put(data)
         current?.media(packet.array())
         flying.addLast(pts)
-        trace("khung ${data.size}${if (key) " đủ" else ""}, chụp trước ${pts - info.presentationTimeUs} us")
+        age = System.nanoTime() / 1_000_000 - info.presentationTimeUs / 1000
+        youngest = min(youngest, age)
+        outAt = nowUs()
     }
 
     private fun startsWithSps(d: ByteArray): Boolean {
@@ -221,15 +233,28 @@ class Caster(
     private fun steer() {
         if (!running) return
         val now = nowUs()
-        val late = flying.firstOrNull()?.let { (now - it) / 1000 } ?: 0
+        val sending = flying.firstOrNull()?.let { (now - it) / 1000 } ?: 0
+        // Lâu không ra khung nào nghĩa là bộ nén đã hết việc.
+        val encoding = if (now - outAt < 300_000) age - youngest else 0
+        val late = max(sending, encoding)
         val limit = if (current?.wifi == true) 350 else 800
         if (late > limit) {
             if (!paused) {
                 set(MediaCodec.PARAMETER_KEY_SUSPEND, 1)
-                trace("tạm ngừng, trễ $late ms, $bitrate bps")
+                trace("tạm ngừng, đường truyền trễ $sending ms, bộ nén trễ $encoding ms, $bitrate bps")
+                if (encoding > limit) {
+                    behind = if (now - behindAt < 10_000_000) behind + 1 else 1
+                    behindAt = now
+                }
             }
             paused = true
-            if (now - slowedAt > 1_000_000) {
+            if (behind >= 3 && lighter < 2) {
+                // Hụt hơi nhiều lần liền: máy này không kham nổi, chuyển sang hình nhỏ và ít khung hơn.
+                behind = 0
+                lighter++
+                trace("giảm cỡ hình, mức $lighter")
+                restart()
+            } else if (sending > limit && now - slowedAt > 1_000_000) {
                 bitrate = max(target / 6, bitrate * 7 / 10)
                 set(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, bitrate)
                 slowedAt = now

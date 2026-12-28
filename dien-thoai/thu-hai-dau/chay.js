@@ -166,7 +166,7 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
     await pcShot('dieu-khien');
     console.log(`ĐẠT con lăn và kéo chuột, hình đổi ${moved(b, c).toFixed(1)}`);
     adb('shell', 'am', 'start', '-W', '-n', 'vn.castmanhinh.dienthoai/.TrialActivity');
-    const plain = await until('ô thường', () => find(/^thường$/)), secret = find(/^mật khẩu$/);
+    const plain = await until('ô thường', () => find(/^thường$/));
     await ready();
     await click(plain);
     await sleep(3000);
@@ -190,6 +190,9 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
       await ready();
     }
     if (sdk >= 33) {
+      adb('shell', 'am', 'start', '-W', '-f', '0x18000000', '-n', 'vn.castmanhinh.dienthoai/.TrialActivity', '--ez', 'mat', 'true');
+      const secret = await until('ô mật khẩu', () => find(/^mật khẩu$/));
+      await ready();
       await click(secret);
       await sleep(2000);
       await page.keyboard.type('bi mat 1');
@@ -249,10 +252,11 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
     console.log('HỎNG', e.message);
     await pcShot('hong').catch(() => {});
     try { phoneShot('hong'); } catch {}
+    try { adb('shell', 'uiautomator', 'dump', '/sdcard/u.xml'); console.log('số chữ trên điện thoại:', [...adb('shell', 'cat', '/sdcard/u.xml').matchAll(/ text="([^"]+)"/g)].map(m => m[1]).join(' | ')); } catch {}
     process.exitCode = 1;
   }
   fs.writeFileSync(`${OUT}/logcat.txt`, adb('logcat', '-d', '-v', 'time', '*:W', 'cast:V'));
-  console.log(adb('logcat', '-d', '-v', 'time', '-s', 'cast').split('\n').slice(-500).map(l => 'nhật ký ' + l).join('\n'));
+  console.log(adb('logcat', '-d', '-v', 'time', '-s', 'cast').split('\n').slice(-150).map(l => 'nhật ký ' + l).join('\n'));
   // Ghép mọi ảnh thành một tấm và in ra nhật ký, phòng khi không lưu được artifact.
   const sheet = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   await sheet.setContent('<body style="margin:0;display:flex;flex-wrap:wrap;gap:6px;background:#555">' + fs.readdirSync(OUT).filter(f => f.endsWith('.png'))
