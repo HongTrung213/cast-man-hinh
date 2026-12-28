@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.InputType
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -107,7 +108,6 @@ class ControlService : AccessibilityService() {
         val time = (at.ms - began).toLong().coerceIn(if (before == null && up) 40 else 10, 250)
         val next = runCatching { before?.continueStroke(path, 0, time, !up) ?: StrokeDescription(path, 0, time, !up) }.getOrNull()
         stroke = if (up) null else next
-        if (BuildConfig.DEBUG) android.util.Log.d("cast", "chạm ${at.y.toInt()} trong $time ms${if (up) ", nhấc" else ""}")
         busy = next != null && dispatchGesture(GestureDescription.Builder().addStroke(next).build(), object : GestureResultCallback() {
             override fun onCompleted(g: GestureDescription?) { busy = false; pump() }
             // Người dùng chạm tay thật vào màn hình thì Android hủy thao tác của máy tính.
@@ -147,6 +147,26 @@ class ControlService : AccessibilityService() {
     private fun press(code: Int) {
         if (Build.VERSION.SDK_INT < 33) return moveCursor(code)
         val to = editor() ?: return
+        if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_FORWARD_DEL) {
+            // Phím giả tới ô chữ chậm hơn chữ gửi thẳng, nên chữ gõ ngay sau mũi tên sẽ nằm sai chỗ.
+            // Dời con trỏ qua cùng một đường với chữ thì giữ đúng thứ tự.
+            val near = to.getSurroundingText(2, 2, 0)
+            if (near != null && near.offset >= 0) {
+                val from = minOf(near.selectionStart, near.selectionEnd)
+                val till = maxOf(near.selectionStart, near.selectionEnd)
+                val text = near.text
+                // Một biểu tượng cảm xúc chiếm hai ký tự.
+                val before = if (from >= 2 && Character.isSurrogatePair(text[from - 2], text[from - 1])) 2 else minOf(1, from)
+                val after = if (till + 1 < text.length && Character.isSurrogatePair(text[till], text[till + 1])) 2 else minOf(1, text.length - till)
+                val base = near.offset
+                when {
+                    code == KeyEvent.KEYCODE_FORWARD_DEL -> if (from != till) to.commitText("", 1, null) else if (after > 0) to.deleteSurroundingText(0, after)
+                    code == KeyEvent.KEYCODE_DPAD_LEFT -> (base + if (from != till) from else from - before).let { to.setSelection(it, it) }
+                    else -> (base + if (from != till) till else till + after).let { to.setSelection(it, it) }
+                }
+                return
+            }
+        }
         to.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
         to.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
     }
@@ -201,7 +221,13 @@ class ControlService : AccessibilityService() {
             val options = info?.imeOptions ?: 0
             val action = options and EditorInfo.IME_MASK_ACTION
             val plain = options and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0 || action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED
-            return if (plain) press(KeyEvent.KEYCODE_ENTER) else to.performEditorAction(action)
+            val lines = (info?.inputType ?: 0) and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT &&
+                (info?.inputType ?: 0) and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
+            return when {
+                !plain -> to.performEditorAction(action)
+                lines -> to.commitText("\n", 1, null)
+                else -> press(KeyEvent.KEYCODE_ENTER)
+            }
         }
         val f = field() ?: return
         if (f.isMultiLine) type(0, "\n")

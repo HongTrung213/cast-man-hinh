@@ -175,7 +175,9 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
     await page.keyboard.insertText('ếng Việt');
     await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('ArrowLeft');
-    await page.keyboard.insertText('X');
+    await page.keyboard.insertText('XY');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Delete');
     await sleep(2000);
     await pcShot('go-chu');
     await same('dang go chu');
