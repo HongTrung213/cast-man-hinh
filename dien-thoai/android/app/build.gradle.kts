@@ -10,8 +10,8 @@ android {
         applicationId = "vn.castmanhinh.dienthoai"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.3"
     }
     // Khóa ký không nằm trong repo. Đặt KHOA_KY (đường dẫn .jks) và KHOA_KY_MAT_KHAU khi dựng bản phát hành.
     val keyFile = System.getenv("KHOA_KY")

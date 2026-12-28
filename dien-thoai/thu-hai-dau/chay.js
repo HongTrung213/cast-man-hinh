@@ -22,7 +22,7 @@ function find(re) {
   }
   for (const m of xml.matchAll(/<node [^>]*>/g)) {
     const text = /text="([^"]*)"/.exec(m[0])[1], b = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(m[0]);
-    if (re.test(text)) return [(+b[1] + +b[3]) >> 1, (+b[2] + +b[4]) >> 1];
+    if (re.test(text.trim())) return [(+b[1] + +b[3]) >> 1, (+b[2] + +b[4]) >> 1];
   }
   return null;
 }
@@ -122,7 +122,7 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
     // uiautomator tạm ngắt mọi dịch vụ trợ năng, nên sau mỗi lần dò chữ phải chờ quyền trở lại.
     const ready = async () => { await sleep(1500); await page.waitForFunction(() => state.control, null, { timeout: 20000 }); };
     const focus = () => /mCurrentFocus=.*?([\w.]+\/[\w.$]+)/.exec(adb('shell', 'dumpsys', 'window'))?.[1] || '';
-    const [W, H] = /(\d+)x(\d+)/.exec(adb('shell', 'wm', 'size')).slice(1).map(Number);
+    const [W, H] = /(\d+)x(\d+)\s*$/.exec(adb('shell', 'wm', 'size')).slice(1).map(Number);
     const place = async ([x, y]) => { const b = await page.locator('#canvas').boundingBox(); return [b.x + b.width * x / W, b.y + b.height * y / H]; };
     const click = async (p, o) => page.mouse.click(...await place(p), { delay: 60, ...o });
     await page.evaluate(() => { window.got = 0; window.drawn = 0; const v = video, d = paint.drawImage.bind(paint); video = x => { got++; v(x); }; paint.drawImage = (...a) => { drawn++; d(...a); }; });
@@ -192,6 +192,8 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
     await ready();
     const sdk = +adb('shell', 'getprop', 'ro.build.version.sdk');
     if (sdk >= 30) { // Android 10 không cho dịch vụ trợ năng bấm Enter ở ô một dòng
+      await click(plain); // quyền bị ngắt lúc dò chữ nên ô nhận phím đã mất con trỏ
+      await sleep(1000);
       await page.keyboard.press('Enter');
       await sleep(2000); // dò chữ ngay thì quyền trợ năng bị ngắt trước khi phím tới nơi
       await until('Enter', () => find(/^thường=Tiếng ViXệt$/), 10000);

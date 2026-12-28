@@ -241,10 +241,10 @@ class MainActivity : Activity() {
             if (!on) {
                 card.addView(note(if (adapter == null) "Điện thoại này không có Bluetooth." else "Bluetooth đang tắt."), wide())
                 @SuppressLint("MissingPermission")
-                if (adapter != null) card.addView(button("Bật Bluetooth", Look.MAIN, R.drawable.ic_bluetooth) { startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }, inside())
+                if (adapter != null) card.addView(button("Bật Bluetooth", Look.MAIN, R.drawable.ic_bluetooth) { system(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }, inside())
             } else {
                 if (list.isEmpty()) card.addView(note("Chưa có máy tính nào. Mở phần Bluetooth trên máy tính để điện thoại thấy nó, rồi ghép đôi."), wide())
-                card.addView(button("Ghép đôi máy tính mới", icon = R.drawable.ic_them) { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }, inside())
+                card.addView(button("Ghép đôi máy tính mới", icon = R.drawable.ic_them) { system(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }, inside())
             }
         }
 
@@ -349,12 +349,17 @@ class MainActivity : Activity() {
         val steps = "1. Trong màn hình Trợ năng sắp mở, tìm “Điều khiển từ máy tính” (có máy để trong mục Ứng dụng đã cài) và bật lên." +
             if (Build.VERSION.SDK_INT >= 33) "\n\n2. Nếu Android báo “Cài đặt bị hạn chế”, quay lại đây, bấm “Thông tin app”, mở menu ⋮ ở góc trên, chọn “Cho phép cài đặt bị hạn chế”, rồi làm lại bước 1." else ""
         AlertDialog.Builder(this).setTitle("Bật quyền điều khiển").setMessage(steps)
-            .setPositiveButton("Mở Trợ năng") { _, _ -> startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            .setPositiveButton("Mở Trợ năng") { _, _ -> system(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
             .setNeutralButton("Thông tin app") { _, _ -> appInfo() }
             .setNegativeButton("Thôi", null).show()
     }
 
-    private fun appInfo() = startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+    private fun appInfo() = system(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+
+    /** Vài máy bỏ bớt màn hình cài đặt của Android, khi đó báo cho người dùng chứ không để app văng. */
+    private fun system(i: Intent) {
+        runCatching { startActivity(i) }.onFailure { Toast.makeText(this, "Máy này không mở được từ đây. Hãy vào phần Cài đặt của máy.", Toast.LENGTH_LONG).show() }
+    }
 
     private fun later() {
         if (LinkService.running?.casting == true) Toast.makeText(this, "Áp dụng từ lần chiếu sau.", Toast.LENGTH_SHORT).show()

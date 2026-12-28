@@ -142,11 +142,12 @@ class ControlService : AccessibilityService() {
     /** Ô đang gõ, qua đường nhập liệu có từ Android 13. */
     private fun editor() = if (Build.VERSION.SDK_INT >= 33) inputMethod?.takeIf { it.currentInputStarted }?.currentInputConnection else null
 
-    private fun field(): AccessibilityNodeInfo? = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
+    /** `refresh` đọc thẳng từ app đang mở. Bản Android nhớ đệm có thể cũ, gõ nhanh thì chữ sau đè chữ trước. */
+    private fun field(): AccessibilityNodeInfo? = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.refresh() && it.isEditable }
 
     private fun press(code: Int) {
         if (Build.VERSION.SDK_INT < 33) return moveCursor(code)
-        val to = editor() ?: return
+        val to = editor() ?: return moveCursor(code)
         if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_FORWARD_DEL) {
             // Phím giả tới ô chữ chậm hơn chữ gửi thẳng, nên chữ gõ ngay sau mũi tên sẽ nằm sai chỗ.
             // Dời con trỏ qua cùng một đường với chữ thì giữ đúng thứ tự.

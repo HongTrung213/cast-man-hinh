@@ -18,6 +18,10 @@ Trên điện thoại bấm **Bật quyền điều khiển** rồi bật "Đi�
 
 Điện thoại chỉ nghe lệnh khi đang chiếu. App ngân hàng có thể không chạy khi quyền Trợ năng bật. Android 15 trở lên che đen màn hình có ô mật khẩu khi đang chiếu; vẫn gõ được, chỉ không nhìn thấy.
 
+## Giao diện
+
+Hai app dùng chung một bảng màu theo vai trò (xanh dương cho việc chính, xanh lá cho trạng thái đang nối, đỏ cho dừng và xóa) và tự theo nền sáng hoặc tối của máy. Khai báo ở `:root` trong `pc/src/trang.html` và `android/app/src/main/res/values*/colors.xml`; đổi một bên thì đổi cả bên kia. Icon lấy từ [Phosphor](https://phosphoricons.com) (giấy phép MIT, nguyên văn ở `GIAY-PHEP-PHOSPHOR.txt`).
+
 ## An toàn
 
 - Bluetooth bắt buộc đã ghép đôi. Lần đầu máy tính hỏi có cho phép hay không, rồi trao một khóa riêng cho điện thoại.
