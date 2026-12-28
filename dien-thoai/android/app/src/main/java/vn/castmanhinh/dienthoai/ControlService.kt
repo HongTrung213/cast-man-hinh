@@ -216,6 +216,7 @@ class ControlService : AccessibilityService() {
 
     private fun enter() {
         val to = editor()
+        if (BuildConfig.DEBUG) android.util.Log.d("cast", "Enter, có đường nhập liệu: ${to != null}")
         if (Build.VERSION.SDK_INT >= 33 && to != null) {
             val info = inputMethod?.currentInputEditorInfo
             val options = info?.imeOptions ?: 0

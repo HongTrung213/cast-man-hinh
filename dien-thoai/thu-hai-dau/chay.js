@@ -187,6 +187,7 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
     const sdk = +adb('shell', 'getprop', 'ro.build.version.sdk');
     if (sdk >= 30) { // Android 10 không cho dịch vụ trợ năng bấm Enter ở ô một dòng
       await page.keyboard.press('Enter');
+      await sleep(2000); // dò chữ ngay thì quyền trợ năng bị ngắt trước khi phím tới nơi
       await until('Enter', () => find(/^thường=Tiếng ViXệt$/), 10000);
       console.log('ĐẠT phím Enter');
       await ready();
@@ -199,6 +200,7 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
       await sleep(2000);
       await page.keyboard.type('bi mat 1');
       await page.keyboard.press('Enter');
+      await sleep(2000); // dò chữ ngay thì quyền trợ năng bị ngắt trước khi phím tới nơi
       await until('mật khẩu', () => find(/^mật khẩu=bi mat 1$/), 10000);
       console.log('ĐẠT gõ mật khẩu');
       await ready();
