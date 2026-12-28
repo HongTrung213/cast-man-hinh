@@ -30,6 +30,7 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
   setTimeout(() => { console.log('HỎNG quá 8 phút'); process.exit(1); }, 480000).unref();
   console.log('máy ảo đã sẵn sàng', new Date().toISOString());
   adb('install', '-r', '-g', process.argv[2]);
+  adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1');
   adb('shell', 'settings', 'put', 'global', 'device_name', 'May_ao');
   const app = spawn(process.argv[3], ['du-lieu'], { stdio: ['ignore', 'pipe', 'inherit'] });
   const url = await new Promise(r => app.stdout.once('data', d => r(String(d).split('\n')[0])));
@@ -123,7 +124,7 @@ async function tap(re) { const p = await until(String(re), () => find(re)); adb(
     await ready();
     adb('shell', 'am', 'start', '-S', '-W', '-a', 'android.settings.SETTINGS');
     await sleep(2000);
-    const row = await until('mục Cài đặt', () => find(/^(Network & internet)$/));
+    const row = await until('mục Cài đặt', () => find(/^Network &(amp;)? internet$/));
     const search = find(/^Search settings$/);
     await ready();
     const first = focus();
