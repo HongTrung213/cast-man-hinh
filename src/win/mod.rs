@@ -10,10 +10,10 @@ mod selftest;
 mod system;
 
 use crate::hub::Hub;
-use crate::server::{local_ip, new_pin, Server};
-use crate::settings::{output_size, Settings, QUALITIES};
+use crate::server::{new_pin, Server};
+use crate::settings::{output_size, Settings, CAPS, QUALITIES};
 use crate::canvas::{Fonts, Rect};
-use crate::view::{self, Action, Model};
+use crate::view::{self, Action, Model, Switch};
 use ab_glyph::FontArc;
 use caster::{Control, Job};
 use std::cell::RefCell;
@@ -25,8 +25,7 @@ use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::*;
-use windows::Win32::System::ProcessStatus::EmptyWorkingSet;
-use windows::Win32::System::Threading::{CreateMutexW, GetCurrentProcess};
+use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -95,13 +94,14 @@ fn load_fonts() -> Option<Fonts> {
 
 fn make_job(m: &Model) -> Job {
     let q = &QUALITIES[m.settings.quality];
-    Job { screen: m.settings.screen, options: encoder::Options { size: output_size(m.native(), q.half), fps: q.fps, bitrate: q.bitrate, live: false } }
+    let (cap, crisp) = (CAPS[m.settings.cap], m.settings.crisp);
+    Job { screen: m.settings.screen, cap, crisp, options: encoder::Options { size: output_size(m.native(), q.half), fps: q.fps, kbps: q.bitrate * 1000, live: false } }
 }
 
 unsafe fn run() -> Result<(), String> {
     let windows_error = |e: windows::core::Error| format!("Không mở được app: {}", e.message());
     let instance: HINSTANCE = GetModuleHandleW(None).map_err(windows_error)?.into();
-    let icons = (dot_icon(0x97A1AD), dot_icon(0x4CC38A));
+    let icons = (dot_icon(0x7C8999), dot_icon(0x2F7BEA));
     RegisterClassExW(&WNDCLASSEXW {
         cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
         lpfnWndProc: Some(window_proc),
@@ -113,7 +113,7 @@ unsafe fn run() -> Result<(), String> {
     });
     let fonts = Some(load_fonts().ok_or("Không tìm thấy phông Segoe UI hoặc Arial.")?);
     let text = std::fs::read_to_string(system::data_folder("CastManHinh") + r"\settings.txt").unwrap_or_default();
-    let mut model = Model { settings: Settings::parse(&text), screens: system::screens(), on: true, ..view::sample() };
+    let mut model = Model { settings: Settings::parse(&text), screens: system::screens(), light: system::light_mode(), on: true, ..view::sample() };
     if model.settings.screen >= model.screens.len() {
         model.settings.screen = 0;
     }
@@ -127,7 +127,7 @@ unsafe fn run() -> Result<(), String> {
         WINDOW_EX_STYLE(0), CLASS, TITLE, style, CW_USEDEFAULT, CW_USEDEFAULT, 100, 100, None, None, instance, None,
     )
     .map_err(windows_error)?;
-    dark_title_bar(hwnd);
+    title_bar(hwnd, !model.light);
     let app = App { hwnd, model, fonts, scale: 1.0, hits: vec![], icons, server, port, control, sent: 0, ticks: 0 };
     APP.with(|a| *a.borrow_mut() = Some(app));
     resize(hwnd, GetDpiForWindow(hwnd), None);
@@ -148,11 +148,15 @@ unsafe fn run() -> Result<(), String> {
 }
 
 unsafe fn dark_title_bar(hwnd: HWND) {
+    title_bar(hwnd, true);
+}
+
+unsafe fn title_bar(hwnd: HWND, dark: bool) {
     #[link(name = "dwmapi")]
     extern "system" {
         fn DwmSetWindowAttribute(hwnd: HWND, attribute: u32, value: *const i32, size: u32) -> i32;
     }
-    DwmSetWindowAttribute(hwnd, 20, &1, 4); // DWMWA_USE_IMMERSIVE_DARK_MODE
+    DwmSetWindowAttribute(hwnd, 20, &(dark as i32), 4); // DWMWA_USE_IMMERSIVE_DARK_MODE
 }
 
 /// Đặt cỡ cửa sổ theo DPI, thu nhỏ nếu màn hình không đủ cao. Mặc định đặt giữa màn hình.
@@ -249,11 +253,19 @@ impl App {
         let hub = &self.control.hub;
         self.model.viewers = hub.viewers();
         let sent = hub.sent.load(Relaxed);
-        self.model.rate = (sent - std::mem::replace(&mut self.sent, sent)) as f32 * 8.0 / 1e6;
+        let rate = (sent - std::mem::replace(&mut self.sent, sent)) as f32 * 8.0 / 1e6;
+        if self.model.viewers == 0 {
+            self.model.rates.clear();
+        } else {
+            self.model.rates.push(rate);
+            let old = self.model.rates.len().saturating_sub(view::HISTORY);
+            self.model.rates.drain(..old);
+        }
+        self.model.slow = self.control.slow.load(Relaxed);
         self.model.warning = if self.model.on { self.control.warning.lock().unwrap().clone() } else { String::new() };
         self.model.failed = self.model.on && self.control.failed.load(Relaxed);
         if self.ticks % 5 == 0 && self.visible() || self.ticks == 0 {
-            self.model.address = local_ip().map_or(String::new(), |ip| format!("{ip}:{}", self.port));
+            self.find_addresses();
         }
         self.ticks += 1;
         if (before.viewers, before.on) != (self.model.viewers, self.model.on) {
@@ -262,6 +274,13 @@ impl App {
         if before != self.model && self.visible() {
             self.redraw();
         }
+    }
+
+    /// Card mạng đang chọn vẫn được giữ khi có card khác cắm vào hay rút ra.
+    fn find_addresses(&mut self) {
+        let chosen = self.model.chosen().cloned();
+        self.model.addresses = system::addresses().into_iter().map(|(kind, ip)| (kind, format!("{ip}:{}", self.port))).collect();
+        self.model.address = chosen.and_then(|c| self.model.addresses.iter().position(|a| *a == c)).unwrap_or(0);
     }
 
     /// Đưa cài đặt sang phần cast. Âm thanh và con trỏ đổi ngay, không ngắt hình.
@@ -286,17 +305,23 @@ impl App {
                 self.model.on = !self.model.on;
                 self.control.hub.set_open(self.model.on);
             }
-            Action::CopyLink => self.model.copied = copy(self.hwnd, &format!("http://{}/#{}", self.model.address, s.pin)),
+            Action::CopyLink => {
+                let link = self.model.addresses.get(self.model.address).map(|a| format!("http://{}/#{}", a.1, s.pin));
+                self.model.copied = link.is_some_and(|l| copy(self.hwnd, &l));
+            }
+            Action::NextAddress => self.model.address = (self.model.address + 1) % self.model.addresses.len().max(1),
             Action::NewPin => {
                 s.pin = new_pin();
                 self.server.set_pin(s.pin.clone());
             }
-            Action::Sound(on) => s.sound = on,
-            Action::Mic(on) => s.mic = on,
-            Action::Cursor(on) => s.cursor = on,
-            Action::Quality(_) | Action::NextScreen => {
+            Action::Toggle(Switch::Sound) => s.sound = !s.sound,
+            Action::Toggle(Switch::Mic) => s.mic = !s.mic,
+            Action::Toggle(Switch::Cursor) => s.cursor = !s.cursor,
+            Action::Quality(_) | Action::Cap(_) | Action::Toggle(Switch::Crisp) | Action::NextScreen => {
                 match action {
                     Action::Quality(i) => s.quality = i,
+                    Action::Cap(i) => s.cap = i,
+                    Action::Toggle(_) => s.crisp = !s.crisp,
                     _ => {
                         self.model.screens = system::screens();
                         s.screen = (s.screen + 1) % self.model.screens.len().max(1);
@@ -315,10 +340,25 @@ impl App {
     /// Ẩn xuống khay thì nhả phông chữ và trả RAM.
     fn hide(&mut self) {
         self.fonts = None;
-        unsafe {
-            _ = ShowWindow(self.hwnd, SW_HIDE);
-            _ = EmptyWorkingSet(GetCurrentProcess());
+        unsafe { _ = ShowWindow(self.hwnd, SW_HIDE) };
+        system::trim_memory();
+    }
+
+    /// Phím Tab chuyển qua từng nút theo thứ tự trên màn hình.
+    fn focus_next(&mut self, back: bool) {
+        let n = self.hits.len();
+        if n == 0 {
+            return;
         }
+        let now = self.hits.iter().position(|h| Some(h.1) == self.model.focus);
+        let next = match (now, back) {
+            (None, false) => 0,
+            (None, true) => n - 1,
+            (Some(i), false) => (i + 1) % n,
+            (Some(i), true) => (i + n - 1) % n,
+        };
+        self.model.focus = Some(self.hits[next].1);
+        self.redraw();
     }
 
     fn at(&self, l: LPARAM) -> Option<Action> {
@@ -423,9 +463,29 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM
         }
         WM_LBUTTONDOWN => {
             with(|a| {
+                a.model.focus = None;
                 if let Some(action) = a.at(l) {
                     a.act(action);
                 }
+            });
+        }
+        WM_KEYDOWN => {
+            with(|a| match VIRTUAL_KEY(w.0 as u16) {
+                VK_TAB => a.focus_next(GetKeyState(VK_SHIFT.0 as i32) < 0),
+                VK_RETURN | VK_SPACE => {
+                    // Nút đang chọn có thể vừa biến mất, ví dụ khi chỉ còn một card mạng.
+                    if let Some(action) = a.model.focus.filter(|f| a.hits.iter().any(|h| h.1 == *f)) {
+                        a.act(action);
+                    }
+                }
+                _ => {}
+            });
+        }
+        WM_SETTINGCHANGE => {
+            with(|a| {
+                a.model.light = system::light_mode();
+                title_bar(hwnd, !a.model.light);
+                a.redraw();
             });
         }
         WM_TIMER => {
@@ -440,7 +500,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM
         WM_COMMAND => match w.0 & 0xFFFF {
             MENU_SHOW => show(hwnd),
             MENU_POWER => _ = with(|a| a.act(Action::Power)),
-            MENU_MIC => _ = with(|a| a.act(Action::Mic(!a.model.settings.mic))),
+            MENU_MIC => _ = with(|a| a.act(Action::Toggle(Switch::Mic))),
             MENU_EXIT => _ = DestroyWindow(hwnd),
             _ => {}
         },

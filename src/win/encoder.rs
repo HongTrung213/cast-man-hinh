@@ -12,14 +12,17 @@ use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_ALL};
 
 /// Mỗi khung NV12 1080p khoảng 3 MB VRAM.
 const MAX_FRAMES_IN_FLIGHT: u32 = 6;
+/// Khi cast, bộ nén chạy ở chế độ độ trễ thấp nên chỉ giữ một hai khung.
+const MAX_FRAMES_CAST: u32 = 4;
+/// Dưới mức này mắt không thấy khác, nên đừng tốn thêm bit. Chữ đứng yên đã có mảnh nét gốc lo.
+const LEAST_QP: u32 = 20;
 const TICKS: i64 = 10_000_000;
 
 #[derive(Clone)]
 pub struct Options {
     pub size: (u32, u32),
     pub fps: u32,
-    /// Mbps
-    pub bitrate: u32,
+    pub kbps: u32,
     /// Phát lên nền tảng: tốc độ cố định và cứ 2 giây có một khung đầy đủ, như YouTube, Facebook, Twitch yêu cầu.
     pub live: bool,
 }
@@ -221,15 +224,19 @@ impl VideoEncoder {
             let codec: Option<ICodecAPI> = mft.cast().ok();
             // Bộ nén nào không hỗ trợ mục nào thì bỏ qua mục đó.
             let tune = |key: &GUID, v: VARIANT| codec.as_ref().is_some_and(|c| c.SetValue(key, &v).is_ok());
-            let bits = o.bitrate * 1_000_000;
+            let bits = o.kbps * 1000;
             tune(&CODECAPI_AVLowLatencyMode, true.into());
             let mode = if o.live { eAVEncCommonRateControlMode_CBR } else { eAVEncCommonRateControlMode_PeakConstrainedVBR };
             tune(&CODECAPI_AVEncCommonRateControlMode, (mode.0 as u32).into());
             tune(&CODECAPI_AVEncCommonMeanBitRate, bits.into());
             tune(&CODECAPI_AVEncCommonMaxBitRate, (bits / 4 * 5).into());
             tune(&CODECAPI_AVEncMPVDefaultBPictureCount, 0u32.into());
-            // Khi cast, khung hình đầy đủ được chèn lúc có máy vào xem; nhịp 4 giây chỉ để phòng hờ.
-            tune(&CODECAPI_AVEncMPVGOPSize, (o.fps * if o.live { 2 } else { 4 }).into());
+            // Khi cast, khung hình đầy đủ được chèn lúc có máy vào xem và TCP không làm mất gói nào. Nhịp 10 giây
+            // chỉ để trang xem có chỗ cắt bớt hình cũ khỏi bộ nhớ. Khung đầy đủ rất to, càng ít càng đỡ tốn mạng.
+            tune(&CODECAPI_AVEncMPVGOPSize, (o.fps * if o.live { 2 } else { 10 }).into());
+            if !o.live {
+                tune(&CODECAPI_AVEncVideoMinQP, LEAST_QP.into());
+            }
 
             let coded = video_type(o, &MFVideoFormat_H264)?;
             coded.SetUINT32(&MF_MT_AVG_BITRATE, bits)?;
@@ -251,7 +258,7 @@ impl VideoEncoder {
                     MFCreateAttributes(&mut a, 1)?;
                     let a = a.unwrap();
                     a.SetUINT32(&MF_SA_D3D11_BINDFLAGS, (D3D11_BIND_RENDER_TARGET.0 | if hardware { D3D11_BIND_VIDEO_ENCODER.0 } else { 0 }) as u32)?;
-                    pool.InitializeSampleAllocatorEx(2, MAX_FRAMES_IN_FLIGHT, &a, &raw)?;
+                    pool.InitializeSampleAllocatorEx(2, if o.live { MAX_FRAMES_IN_FLIGHT } else { MAX_FRAMES_CAST }, &a, &raw)?;
                     Some(pool)
                 }
                 None => None,
@@ -269,6 +276,16 @@ impl VideoEncoder {
     pub fn force_key(&self) {
         if let Some(c) = &self.codec {
             unsafe { _ = c.SetValue(&CODECAPI_AVEncVideoForceKeyFrame, &1u32.into()) };
+        }
+    }
+
+    /// Đổi tốc độ khi đang nén. Trả về false nếu bộ nén không cho đổi giữa chừng.
+    pub fn set_rate(&self, kbps: u32) -> bool {
+        let Some(c) = &self.codec else { return false };
+        let bits = kbps * 1000;
+        unsafe {
+            _ = c.SetValue(&CODECAPI_AVEncCommonMaxBitRate, &(bits / 4 * 5).into());
+            c.SetValue(&CODECAPI_AVEncCommonMeanBitRate, &bits.into()).is_ok()
         }
     }
 

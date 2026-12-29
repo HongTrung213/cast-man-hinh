@@ -55,7 +55,7 @@ pub struct Control {
 }
 
 pub fn options(o: &Output) -> Options {
-    Options { size: o.size, fps: o.fps, bitrate: o.bitrate, live: true }
+    Options { size: o.size, fps: o.fps, kbps: o.bitrate * 1000, live: true }
 }
 
 pub fn format(o: &Output) -> Format {

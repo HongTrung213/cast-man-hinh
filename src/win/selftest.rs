@@ -31,6 +31,13 @@ pub fn ram_mb() -> usize {
     m.WorkingSetSize >> 20
 }
 
+/// Phần bộ nhớ thật sự của riêng app, không tính thư viện dùng chung.
+pub fn private_mb() -> usize {
+    let mut m = PROCESS_MEMORY_COUNTERS::default();
+    unsafe { _ = GetProcessMemoryInfo(GetCurrentProcess(), &mut m, std::mem::size_of_val(&m) as u32) };
+    m.PagefileUsage >> 20
+}
+
 pub fn run(args: &[String]) -> i32 {
     let seconds = args.first().and_then(|s| s.parse().ok()).unwrap_or(10);
     let mut log = String::new();
@@ -47,8 +54,12 @@ fn receive(hub: &Hub, id: u64, seconds: u64, log: &mut String) -> (u32, u32, usi
     let (mut frames, mut sounds, mut total) = (0, 0, 0);
     let started = Instant::now();
     let mut first = None;
+    let (mut patches, mut clears, mut patch_bytes) = (0, 0, 0);
+    let mut data = vec![];
     while started.elapsed() < Duration::from_secs(seconds) {
-        let Some(data) = hub.next(id) else { break };
+        if !hub.next(id, &mut data) {
+            break;
+        }
         total += data.len();
         let mut at = 0;
         while at < data.len() {
@@ -64,8 +75,17 @@ fn receive(hub: &Hub, id: u64, seconds: u64, log: &mut String) -> (u32, u32, usi
                     frames += 1;
                     video.extend_from_slice(body);
                 }
+                k if k == Kind::Patch as u8 => {
+                    patches += 1;
+                    patch_bytes += len;
+                    // Mảnh đầu tiên lưu lại để so được bằng mắt với màn hình thật.
+                    if patches == 1 {
+                        _ = std::fs::write("thu-net-goc.png", &body[14..]);
+                    }
+                }
+                k if k == Kind::Clear as u8 => clears += 1,
                 k if k == Kind::Audio as u8 => {
-                    sounds += 1;
+                    sounds += u32::from_be_bytes(body[80..84].try_into().unwrap()); // số khung trong gói
                     audio.extend_from_slice(body);
                 }
                 _ => {}
@@ -74,6 +94,7 @@ fn receive(hub: &Hub, id: u64, seconds: u64, log: &mut String) -> (u32, u32, usi
         }
     }
     _ = writeln!(log, "Nhan {frames} hinh, {sounds} tieng, {} KB, hinh dau tien sau {first:?}", total >> 10);
+    _ = writeln!(log, "Net goc: {patches} manh, {} KB, {clears} lan go; bang thong {} kbps", patch_bytes >> 10, total * 8 / 1000 / seconds as usize);
     _ = std::fs::write("thu-hinh.mp4", video);
     _ = std::fs::write("thu-tieng.mp4", audio);
     (frames, sounds, total)
@@ -81,7 +102,7 @@ fn receive(hub: &Hub, id: u64, seconds: u64, log: &mut String) -> (u32, u32, usi
 
 fn options(native: (u32, u32)) -> Options {
     let q = &QUALITIES[0];
-    Options { size: output_size(native, q.half), fps: q.fps, bitrate: q.bitrate, live: false }
+    Options { size: output_size(native, q.half), fps: q.fps, kbps: q.bitrate * 1000, live: false }
 }
 
 fn real(log: &mut String, seconds: u64) -> bool {
@@ -89,19 +110,19 @@ fn real(log: &mut String, seconds: u64) -> bool {
     _ = writeln!(log, "Man hinh {screens:?}");
     let hub = Arc::new(Hub::default());
     let native = screens.first().copied().unwrap_or((1920, 1080));
-    let control = Control::start(hub.clone(), Job { screen: 0, options: options(native) });
+    let control = Control::start(hub.clone(), Job { screen: 0, cap: 0, crisp: true, options: options(native) });
     std::thread::sleep(Duration::from_secs(2));
     let idle = cpu_seconds();
     std::thread::sleep(Duration::from_secs(3));
-    _ = writeln!(log, "Khi nghi: RAM {} MB, CPU {:.3} giay trong 3 giay", ram_mb(), cpu_seconds() - idle);
+    _ = writeln!(log, "Khi nghi: RAM {} MB (rieng {} MB), CPU {:.3} giay trong 3 giay", ram_mb(), private_mb(), cpu_seconds() - idle);
     let id = hub.join().unwrap();
     let (cpu, started) = (cpu_seconds(), Instant::now());
     let (frames, sounds, _) = receive(&hub, id, seconds, log);
     let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as f64;
     _ = writeln!(
-        log, "Khi cast: RAM {} MB, CPU {:.2}% toan may, bo nen {:?}, nen {} khung, lo {} khung, canh bao {:?}",
-        ram_mb(), (cpu_seconds() - cpu) / started.elapsed().as_secs_f64() / cores * 100.0, control.encoder.lock().unwrap(),
-        control.frames.load(Relaxed), control.dropped.load(Relaxed), control.warning.lock().unwrap()
+        log, "Khi cast: RAM {} MB (rieng {} MB), CPU {:.2}% toan may, bo nen {:?}, nen {} khung, lo {} khung, {} kbps, canh bao {:?}",
+        ram_mb(), private_mb(), (cpu_seconds() - cpu) / started.elapsed().as_secs_f64() / cores * 100.0, control.encoder.lock().unwrap(),
+        control.frames.load(Relaxed), control.dropped.load(Relaxed), control.kbps.load(Relaxed), control.warning.lock().unwrap()
     );
     frames > 0 && sounds > 0
 }

@@ -2,7 +2,7 @@
 //! `A` là kiểu hành động của từng app.
 
 use ab_glyph::{Font, FontArc, GlyphId, PxScale, ScaleFont};
-use tiny_skia::{Color, FillRule, Paint, Path, PathBuilder, Pixmap, Transform};
+use tiny_skia::{Color, FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, Transform};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Rect {
@@ -39,7 +39,9 @@ pub struct Canvas<'a, A> {
     scale: f32,
     fonts: &'a Fonts,
     pub hits: Vec<(Rect, A)>,
-    hover: Option<A>,
+    pub hover: Option<A>,
+    /// Chữ sáng trên nền tối trông mảnh hơn thật nên phải đậm lên; số nhỏ hơn 1 là đậm hơn.
+    pub weight: f32,
 }
 
 fn color(rgb: u32) -> Color {
@@ -82,7 +84,7 @@ impl<'a, A: Copy + PartialEq> Canvas<'a, A> {
     pub fn new(w: f32, h: f32, scale: f32, fonts: &'a Fonts, hover: Option<A>) -> Self {
         let mut map = Pixmap::new((w * scale).round() as u32, (h * scale).round() as u32).unwrap();
         map.fill(color(BG));
-        Canvas { map, scale, fonts, hits: vec![], hover }
+        Canvas { map, scale, fonts, hits: vec![], hover, weight: 0.8 }
     }
 
     pub fn fill(&mut self, r: Rect, radius: f32, rgb: u32) {
@@ -93,6 +95,42 @@ impl<'a, A: Copy + PartialEq> Canvas<'a, A> {
         paint.set_color(color(rgb));
         if let Some(p) = rounded(r, radius.min(r.w / 2.0).min(r.h / 2.0)) {
             self.map.fill_path(&p, &paint, FillRule::Winding, Transform::from_scale(self.scale, self.scale), None);
+        }
+    }
+
+    /// Tô lại cả nền, gọi trước khi vẽ.
+    pub fn background(&mut self, rgb: u32) {
+        self.map.fill(color(rgb));
+    }
+
+    fn stroke(&mut self, path: &Path, width: f32, rgb: u32, at: Transform) {
+        let mut paint = Paint::default();
+        paint.set_color(color(rgb));
+        let line = Stroke { width, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Stroke::default() };
+        self.map.stroke_path(path, &paint, &line, at.post_scale(self.scale, self.scale), None);
+    }
+
+    pub fn outline(&mut self, r: Rect, radius: f32, width: f32, rgb: u32) {
+        if let Some(p) = rounded(r, radius) {
+            self.stroke(&p, width, rgb, Transform::identity());
+        }
+    }
+
+    /// Icon nét mảnh trong ô 24×24. `d` là đường SVG chỉ gồm M, L, C, Z tọa độ tuyệt đối, cách nhau bằng khoảng trắng.
+    pub fn icon(&mut self, x: f32, y: f32, size: f32, d: &str, rgb: u32) {
+        let mut b = PathBuilder::new();
+        let mut parts = d.split_whitespace();
+        while let Some(command) = parts.next() {
+            let mut n = || parts.next().and_then(|v| v.parse().ok()).unwrap_or(0.0f32);
+            match command {
+                "M" => b.move_to(n(), n()),
+                "L" => b.line_to(n(), n()),
+                "C" => b.cubic_to(n(), n(), n(), n(), n(), n()),
+                _ => b.close(),
+            }
+        }
+        if let Some(p) = b.finish() {
+            self.stroke(&p, 1.8, rgb, Transform::from_scale(size / 24.0, size / 24.0).post_translate(x, y));
         }
     }
 
@@ -127,6 +165,7 @@ impl<'a, A: Copy + PartialEq> Canvas<'a, A> {
         let (mw, mh) = (self.map.width() as i32, self.map.height() as i32);
         let rgb = [(s.color >> 16) as u8, (s.color >> 8) as u8, s.color as u8];
         let mut last: Option<GlyphId> = None;
+        let weight = self.weight;
         let pixels = self.map.data_mut();
         for c in text.chars() {
             let id = f.glyph_id(c);
@@ -139,8 +178,7 @@ impl<'a, A: Copy + PartialEq> Canvas<'a, A> {
                         return;
                     }
                     let i = (py * mw + px) as usize * 4;
-                    // Chữ sáng trên nền tối trông mảnh hơn thật, nên đậm lên một chút.
-                    let a = cover.clamp(0.0, 1.0).powf(0.8);
+                    let a = cover.clamp(0.0, 1.0).powf(weight);
                     for (k, &v) in rgb.iter().enumerate() {
                         pixels[i + k] = (pixels[i + k] as f32 * (1.0 - a) + v as f32 * a) as u8;
                     }

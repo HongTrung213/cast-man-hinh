@@ -1,11 +1,18 @@
 //! Thông tin máy: màn hình và thư mục.
 
 use std::collections::HashMap;
-use windows::core::PWSTR;
+use std::net::Ipv4Addr;
+use windows::core::{w, PWSTR};
 use windows::Win32::Devices::Display::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dxgi::*;
+use windows::Win32::NetworkManagement::IpHelper::*;
+use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
+use windows::Win32::Networking::WinSock::{AF_INET, SOCKADDR_IN};
 use windows::Win32::System::Com::CoTaskMemFree;
+use windows::Win32::System::ProcessStatus::EmptyWorkingSet;
+use windows::Win32::System::Registry::*;
+use windows::Win32::System::Threading::GetCurrentProcess;
 use windows::Win32::UI::Shell::*;
 
 fn wide(s: &[u16]) -> String {
@@ -78,4 +85,69 @@ fn known_folder(id: &windows::core::GUID) -> Option<String> {
 /// Thư mục lưu cài đặt của từng app.
 pub fn data_folder(app: &str) -> String {
     known_folder(&FOLDERID_LocalAppData).unwrap_or_else(|| ".".into()) + "\\" + app
+}
+
+/// Trả về cho máy những trang RAM mà app không còn dùng tới. Trang nào còn cần thì Windows tự đưa lại ngay.
+pub fn trim_memory() {
+    unsafe { _ = EmptyWorkingSet(GetCurrentProcess()) };
+}
+
+/// Windows đang để app nền sáng hay tối.
+pub fn light_mode() -> bool {
+    let (mut value, mut size) = (0u32, 4u32);
+    unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER, w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"), w!("AppsUseLightTheme"),
+            RRF_RT_REG_DWORD, None, Some(&mut value as *mut u32 as _), Some(&mut size),
+        ) == ERROR_SUCCESS && value == 1
+    }
+}
+
+/// Tên dễ hiểu và địa chỉ của từng card mạng đang nối. Card đi ra Internet đứng đầu; card ảo của máy ảo bị bỏ qua.
+pub fn addresses() -> Vec<(&'static str, Ipv4Addr)> {
+    const ETHERNET: u32 = 6;
+    const WIFI: u32 = 71;
+    let flags = GAA_FLAG_INCLUDE_GATEWAYS | GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+    let mut size = 16u32 << 10;
+    let mut buffer = vec![];
+    for _ in 0..3 {
+        buffer = vec![0u64; size as usize / 8 + 1]; // u64 để đúng căn lề của cấu trúc
+        let code = unsafe { GetAdaptersAddresses(AF_INET.0 as u32, flags, None, Some(buffer.as_mut_ptr() as _), &mut size) };
+        if code == ERROR_SUCCESS.0 {
+            break;
+        }
+        buffer.clear();
+        if code != ERROR_BUFFER_OVERFLOW.0 {
+            break;
+        }
+    }
+    let mut all = vec![];
+    let mut next = if buffer.is_empty() { std::ptr::null() } else { buffer.as_ptr() as *const IP_ADAPTER_ADDRESSES_LH };
+    while let Some(a) = unsafe { next.as_ref() } {
+        next = a.Next;
+        let about = unsafe { a.Description.to_string() }.unwrap_or_default().to_lowercase();
+        let made_up = ["virtual", "vmware", "hyper-v", "vpn", "tap-", "wintun"].iter().any(|n| about.contains(n));
+        if a.OperStatus != IfOperStatusUp || made_up || ![ETHERNET, WIFI].contains(&a.IfType) {
+            continue;
+        }
+        let has_gateway = !a.FirstGatewayAddress.is_null();
+        let name = match (a.IfType, has_gateway) {
+            (WIFI, _) => "Wi-Fi",
+            (_, true) => "Dây LAN",
+            _ => "Cáp nối thẳng",
+        };
+        let mut unicast = a.FirstUnicastAddress;
+        while let Some(u) = unsafe { unicast.as_ref() } {
+            unicast = u.Next;
+            if let Some(s) = unsafe { (u.Address.lpSockaddr as *const SOCKADDR_IN).as_ref() }.filter(|s| s.sin_family == AF_INET) {
+                all.push((name, Ipv4Addr::from(u32::from_be(unsafe { s.sin_addr.S_un.S_addr }))));
+            }
+        }
+    }
+    let main = crate::server::local_ip();
+    if let Some(ip) = main.filter(|ip| all.iter().all(|a| a.1 != *ip)) {
+        all.push(("Mạng", ip));
+    }
+    all.sort_by_key(|a| Some(a.1) != main);
+    all
 }

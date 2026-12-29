@@ -257,7 +257,7 @@ impl App {
         self.fonts = None;
         unsafe {
             _ = ShowWindow(self.hwnd, SW_HIDE);
-            _ = EmptyWorkingSet(GetCurrentProcess());
+            crate::win::system::trim_memory();
         }
     }
 

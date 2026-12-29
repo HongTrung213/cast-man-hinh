@@ -76,23 +76,29 @@ pub fn audio_init() -> Vec<u8> {
     init(AUDIO_SCALE as u32, (0, 0), b"soun", full(b"smhd", 0, 0, &[&[0; 4]]), entry)
 }
 
-/// Một khung hình hoặc một khung tiếng. `time`, `duration` theo thang của luồng đó.
-pub fn fragment(seq: u32, time: u64, duration: u32, key: bool, data: &[u8]) -> Vec<u8> {
+/// Một khung hình, hoặc vài khung tiếng liền nhau. `time`, `duration` theo thang của luồng đó.
+/// Trang xem đọc thẳng thời gian ở byte 60 và cờ khung đầy đủ ở byte 96.
+pub fn fragment<T: AsRef<[u8]>>(seq: u32, time: u64, duration: u32, key: bool, frames: &[T]) -> Vec<u8> {
     let flags: u32 = if key { 0x0200_0000 } else { 0x0101_0000 };
+    let table = |offset: u32| {
+        let each = frames.iter().flat_map(|f| [duration, f.as_ref().len() as u32, flags]);
+        u32s(&[frames.len() as u32, offset].into_iter().chain(each).collect::<Vec<_>>())
+    };
+    let total: usize = frames.iter().map(|f| f.as_ref().len()).sum();
     let build = |offset: u32| {
         let traf = boxed(b"traf", &[
             &full(b"tfhd", 0, 0x02_0000, &[&u32s(&[1])]),
             &full(b"tfdt", 1, 0, &[&time.to_be_bytes()]),
-            &full(b"trun", 0, 0x701, &[&u32s(&[1, offset, duration, data.len() as u32, flags])]),
+            &full(b"trun", 0, 0x701, &[&table(offset)]),
         ]);
         boxed(b"moof", &[&full(b"mfhd", 0, 0, &[&u32s(&[seq])]), &traf])
     };
     let size = build(0).len() as u32;
     let mut out = build(size + 8);
-    out.reserve(data.len() + 8);
-    out.extend((data.len() as u32 + 8).to_be_bytes());
+    out.reserve_exact(total + 8);
+    out.extend((total as u32 + 8).to_be_bytes());
     out.extend(b"mdat");
-    out.extend_from_slice(data);
+    frames.iter().for_each(|f| out.extend_from_slice(f.as_ref()));
     out
 }
 
@@ -159,11 +165,13 @@ mod tests {
 
     #[test]
     fn fragment_points_at_its_data() {
-        let f = fragment(1, 5, 3000, true, &[7, 8, 9]);
+        let f = fragment(1, 5, 3000, true, &[&[7, 8, 9][..], &[10]]);
         let moof = u32::from_be_bytes(f[..4].try_into().unwrap()) as usize;
         let trun = f.windows(4).position(|w| w == b"trun").unwrap();
         let offset = u32::from_be_bytes(f[trun + 12..trun + 16].try_into().unwrap()) as usize;
         assert_eq!(offset, moof + 8);
-        assert_eq!(&f[offset..], [7, 8, 9]);
+        assert_eq!(&f[offset..], [7, 8, 9, 10]);
+        assert_eq!(&f[trun + 16..trun + 24], [0, 0, 0x0B, 0xB8, 0, 0, 0, 3]);
+        assert_eq!((&f[60..68], f[96]), (&5u64.to_be_bytes()[..], 2)); // trang xem dựa vào hai chỗ này
     }
 }

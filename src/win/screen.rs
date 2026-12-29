@@ -69,6 +69,20 @@ fn texture(device: &ID3D11Device, w: u32, h: u32, init: Option<&[u8]>) -> Result
     Ok(t.unwrap())
 }
 
+/// Phần màn hình đã đổi kể từ lần hỏi trước, để biết ô nào cần gửi lại ở dạng nét gốc.
+#[derive(Default)]
+pub struct Changes {
+    pub all: bool,
+    pub rects: Vec<RECT>,
+}
+
+/// Ảnh đang được chép từ GPU về RAM.
+struct Grab {
+    staging: ID3D11Texture2D,
+    size: (u32, u32),
+    waiting: bool,
+}
+
 /// Bản sao của khung hình có vẽ thêm con trỏ; chỉ tạo khi con trỏ hiện.
 struct Composed {
     texture: ID3D11Texture2D,
@@ -106,6 +120,12 @@ pub struct Screen {
     pub area: Option<(i32, i32, i32, i32)>,
     /// Số lần màn hình thật sự được vẽ lại kể từ lúc mở.
     presents: u32,
+    /// Màn hình xoay thì hình của Windows trả về nằm ngang, không khớp ô với trang xem.
+    rotated: bool,
+    /// None thì không theo dõi, đỡ tốn công cho app livestream.
+    changes: Option<Changes>,
+    composed_now: bool,
+    grab: Option<Grab>,
 }
 
 fn input_view(video: &ID3D11VideoDevice, e: &ID3D11VideoProcessorEnumerator, t: &ID3D11Texture2D) -> Result<ID3D11VideoProcessorInputView> {
@@ -121,6 +141,7 @@ impl Screen {
         let video_context = d3d.context.cast()?;
         Ok(Screen {
             d3d, video, video_context, duplication: None, converter: None, pointer: None, cursor: None, cursor_pos: None, out, fps, show_cursor, area: None, presents: 0,
+            rotated: false, changes: None, composed_now: false, grab: None,
         })
     }
 
@@ -138,7 +159,11 @@ impl Screen {
     pub fn update(&mut self) -> Result<bool> {
         if self.duplication.is_none() {
             match unsafe { self.d3d.output.DuplicateOutput(&self.d3d.device) } {
-                Ok(d) => self.duplication = Some(d),
+                Ok(d) => {
+                    self.rotated = ![DXGI_MODE_ROTATION_UNSPECIFIED, DXGI_MODE_ROTATION_IDENTITY].contains(&unsafe { d.GetDesc() }.Rotation);
+                    self.duplication = Some(d);
+                    self.changed_all();
+                }
                 Err(e) if [DXGI_ERROR_DEVICE_REMOVED, DXGI_ERROR_DEVICE_RESET, DXGI_ERROR_UNSUPPORTED].contains(&e.code()) => {
                     return Err(e)
                 }
@@ -168,10 +193,18 @@ impl Screen {
             let p = info.PointerPosition;
             let at = p.Visible.as_bool().then_some((p.Position.x, p.Position.y));
             moved = self.show_cursor && at != self.cursor_pos;
+            if moved {
+                self.changed_cursor();
+            }
             self.cursor_pos = at;
+            if moved {
+                self.changed_cursor();
+            }
         }
         if info.PointerShapeBufferSize > 0 {
+            self.changed_cursor();
             self.cursor = self.read_cursor(dup, info.PointerShapeBufferSize)?;
+            self.changed_cursor();
         }
         let Some(resource) = resource.filter(|_| info.LastPresentTime != 0 || self.converter.is_none()) else { return Ok(moved) };
         self.presents += (info.LastPresentTime != 0) as u32;
@@ -181,9 +214,98 @@ impl Screen {
         let size = (desc.Width, desc.Height);
         if self.converter.as_ref().map(|c| c.size) != Some(size) {
             self.converter = Some(self.make_converter(size)?);
+            self.changed_all();
+        }
+        if self.changes.is_some() && self.note_changes(dup, info.TotalMetadataBufferSize).is_err() {
+            self.changed_all();
         }
         unsafe { self.d3d.context.CopyResource(&self.converter.as_ref().unwrap().source, &frame) };
         Ok(true)
+    }
+
+    pub fn track_changes(&mut self) {
+        self.changes = Some(Changes { all: true, rects: vec![] });
+    }
+
+    pub fn take_changes(&mut self) -> Changes {
+        self.changes.as_mut().map(std::mem::take).unwrap_or_default()
+    }
+
+    fn changed_all(&mut self) {
+        if let Some(c) = &mut self.changes {
+            c.all = true;
+        }
+    }
+
+    fn changed_cursor(&mut self) {
+        if let (Some(c), Some((x, y)), Some(cursor)) = (&mut self.changes, self.cursor_pos, &self.cursor) {
+            c.rects.push(RECT { left: x, top: y, right: x + cursor.size.0, bottom: y + cursor.size.1 });
+        }
+    }
+
+    fn note_changes(&mut self, dup: &IDXGIOutputDuplication, bytes: u32) -> Result<()> {
+        let Some(c) = &mut self.changes else { return Ok(()) };
+        if c.all || bytes == 0 {
+            c.all = true;
+            return Ok(());
+        }
+        let mut used = 0;
+        let mut moves = vec![DXGI_OUTDUPL_MOVE_RECT::default(); bytes as usize / std::mem::size_of::<DXGI_OUTDUPL_MOVE_RECT>() + 1];
+        unsafe { dup.GetFrameMoveRects(std::mem::size_of_val(&moves[..]) as u32, moves.as_mut_ptr(), &mut used)? };
+        c.rects.extend(moves[..used as usize / std::mem::size_of::<DXGI_OUTDUPL_MOVE_RECT>()].iter().map(|m| m.DestinationRect));
+        let mut dirty = vec![RECT::default(); bytes as usize / std::mem::size_of::<RECT>() + 1];
+        unsafe { dup.GetFrameDirtyRects(std::mem::size_of_val(&dirty[..]) as u32, dirty.as_mut_ptr(), &mut used)? };
+        c.rects.extend(&dirty[..used as usize / std::mem::size_of::<RECT>()]);
+        Ok(())
+    }
+
+    /// Độ phân giải gốc của hình đang có, nếu lấy được mảnh nét gốc từ nó.
+    pub fn original_size(&self) -> Option<(u32, u32)> {
+        self.converter.as_ref().filter(|_| !self.rotated).map(|c| c.size)
+    }
+
+    /// Bảo GPU chép một vùng của khung vừa vẽ (có cả con trỏ) về RAM. Không chờ; lấy kết quả bằng `grabbed`.
+    pub fn grab(&mut self, (x, y, w, h): (u32, u32, u32, u32)) -> Result<()> {
+        use crate::tiles::{RUN, TILE};
+        if self.grab.is_none() {
+            let desc = D3D11_TEXTURE2D_DESC {
+                Width: RUN * TILE, Height: TILE, MipLevels: 1, ArraySize: 1, Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 }, Usage: D3D11_USAGE_STAGING,
+                BindFlags: 0, CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, MiscFlags: 0,
+            };
+            let mut t = None;
+            unsafe { self.d3d.device.CreateTexture2D(&desc, None, Some(&mut t))? };
+            self.grab = Some(Grab { staging: t.unwrap(), size: (0, 0), waiting: false });
+        }
+        let (Some(c), Some(g)) = (&self.converter, &mut self.grab) else { return Ok(()) };
+        let from = c.composed.as_ref().filter(|_| self.composed_now).map_or(&c.source, |x| &x.texture);
+        let part = D3D11_BOX { left: x, top: y, front: 0, right: x + w, bottom: y + h, back: 1 };
+        unsafe {
+            self.d3d.context.CopySubresourceRegion(&g.staging, 0, 0, 0, 0, from, 0, Some(&part));
+            self.d3d.context.Flush();
+        }
+        (g.size, g.waiting) = ((w, h), true);
+        Ok(())
+    }
+
+    /// Điểm ảnh RGB của vùng đã xin, hoặc None nếu GPU chưa chép xong.
+    pub fn grabbed(&mut self) -> Result<Option<(Vec<u8>, u32, u32)>> {
+        let Some(g) = self.grab.as_mut().filter(|g| g.waiting) else { return Ok(None) };
+        let mut map = D3D11_MAPPED_SUBRESOURCE::default();
+        match unsafe { self.d3d.context.Map(&g.staging, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT.0 as u32, Some(&mut map)) } {
+            Ok(()) => {}
+            Err(e) if e.code() == DXGI_ERROR_WAS_STILL_DRAWING => return Ok(None),
+            Err(e) => return Err(e),
+        }
+        let (w, h) = g.size;
+        let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+        for y in 0..h as usize {
+            let row = unsafe { std::slice::from_raw_parts((map.pData as *const u8).add(y * map.RowPitch as usize), w as usize * 4) };
+            rgb.extend(row.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]));
+        }
+        unsafe { self.d3d.context.Unmap(&g.staging, 0) };
+        g.waiting = false;
+        Ok(Some((rgb, w, h)))
     }
 
     fn make_converter(&self, size: (u32, u32)) -> Result<Converter> {
@@ -220,6 +342,7 @@ impl Screen {
     /// Vẽ hình hiện tại, kéo giãn kín khung ra, vào texture NV12 của bộ mã hóa.
     pub fn draw_into(&mut self, target: &ID3D11Texture2D, slice: u32) -> Result<()> {
         let with_cursor = self.draw_cursor()?;
+        self.composed_now = with_cursor;
         let c = self.converter.as_ref().unwrap();
         let mut desc = D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC { ViewDimension: D3D11_VPOV_DIMENSION_TEXTURE2DARRAY, ..Default::default() };
         desc.Anonymous.Texture2DArray = D3D11_TEX2D_ARRAY_VPOV { MipSlice: 0, FirstArraySlice: slice, ArraySize: 1 };

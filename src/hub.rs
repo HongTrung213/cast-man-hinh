@@ -21,6 +21,10 @@ pub enum Kind {
     Video = 4,
     Audio = 5,
     Notice = 6,
+    /// Một mảnh màn hình không mất điểm ảnh nào, xem `tiles`.
+    Patch = 7,
+    /// Các mảnh đã cũ, phải gỡ xuống.
+    Clear = 8,
 }
 
 /// Mỗi gói: loại (1 byte), độ dài (4 byte, big-endian), nội dung.
@@ -46,6 +50,8 @@ struct Inner {
     viewers: Vec<Viewer>,
     next_id: u64,
     want_key: bool,
+    /// Có máy vừa bắt đầu xem nên chưa có mảnh nét gốc nào.
+    want_tiles: bool,
 }
 
 #[derive(Default)]
@@ -115,6 +121,17 @@ impl Hub {
         std::mem::take(&mut self.lock().want_key)
     }
 
+    /// Có máy cần gửi lại mọi mảnh nét gốc không.
+    pub fn take_tiles_request(&self) -> bool {
+        std::mem::take(&mut self.lock().want_tiles)
+    }
+
+    /// Dữ liệu đã phải chờ bao lâu ở máy thu nhanh nhất. Lâu tức là cả đường truyền đang nghẽn.
+    pub fn lag(&self) -> Duration {
+        let g = self.lock();
+        g.viewers.iter().map(|v| v.queue.front().map_or(Duration::ZERO, |q| q.0.elapsed())).min().unwrap_or_default()
+    }
+
     pub fn begin(&self, codec: &str, size: (u32, u32), video_init: &[u8], audio_init: &[u8]) {
         let config = format!(r#"{{"codec":"{codec}","w":{},"h":{}}}"#, size.0, size.1);
         let header: Arc<[u8]> =
@@ -137,7 +154,7 @@ impl Hub {
         let p: Arc<[u8]> = packet(Kind::Video, data).into();
         let now = Instant::now();
         let mut g = self.lock();
-        let mut late = false;
+        let (mut late, mut fresh) = (false, false);
         for v in &mut g.viewers {
             if v.queue.front().is_some_and(|q| now - q.0 > MAX_DELAY) && !v.need_key {
                 v.queue.clear();
@@ -147,15 +164,33 @@ impl Hub {
                 late = true;
                 continue;
             }
-            v.need_key = false;
+            if std::mem::take(&mut v.need_key) {
+                // Máy này có thể đã lỡ vài lệnh gỡ mảnh cũ, nên gỡ hết rồi gửi lại.
+                v.queue.push_back((now, packet(Kind::Clear, &[]).into()));
+                fresh = true;
+            }
             v.queue.push_back((now, p.clone()));
         }
         g.want_key |= late;
+        g.want_tiles |= fresh;
         self.wake.notify_all();
     }
 
     pub fn audio(&self, data: &[u8]) {
-        let p: Arc<[u8]> = packet(Kind::Audio, data).into();
+        self.watching(Kind::Audio, data);
+    }
+
+    pub fn patch(&self, data: &[u8]) {
+        self.watching(Kind::Patch, data);
+    }
+
+    pub fn clear(&self, data: &[u8]) {
+        self.watching(Kind::Clear, data);
+    }
+
+    /// Gửi cho các máy đã có hình.
+    fn watching(&self, kind: Kind, data: &[u8]) {
+        let p: Arc<[u8]> = packet(kind, data).into();
         let now = Instant::now();
         let mut g = self.lock();
         g.viewers.iter_mut().filter(|v| !v.need_key).for_each(|v| v.queue.push_back((now, p.clone())));
@@ -169,20 +204,26 @@ impl Hub {
         self.wake.notify_all();
     }
 
-    /// Dữ liệu kế tiếp cho một máy thu, gộp mọi gói đang chờ. None nghĩa là đã bị ngắt.
-    pub fn next(&self, id: u64) -> Option<Vec<u8>> {
+    /// Chờ dữ liệu cho một máy thu rồi chép mọi gói đang chờ vào `out`. Trả về false nếu máy đó đã bị ngắt.
+    pub fn next(&self, id: u64, out: &mut Vec<u8>) -> bool {
+        out.clear();
+        let Some(packets) = self.wait(id) else { return false };
+        packets.iter().for_each(|p| out.extend_from_slice(&p.1));
+        self.sent.fetch_add(out.len() as u64, Relaxed);
+        true
+    }
+
+    fn wait(&self, id: u64) -> Option<VecDeque<(Instant, Arc<[u8]>)>> {
         let until = Instant::now() + HEARTBEAT;
         let mut g = self.lock();
         loop {
             let v = g.viewers.iter_mut().find(|v| v.id == id)?;
             if !v.queue.is_empty() {
-                let out: Vec<u8> = v.queue.drain(..).flat_map(|q| q.1.to_vec()).collect();
-                self.sent.fetch_add(out.len() as u64, Relaxed);
-                return Some(out);
+                return Some(std::mem::take(&mut v.queue));
             }
             let left = until.saturating_duration_since(Instant::now());
             if left.is_zero() {
-                return Some(packet(Kind::Alive, &[]));
+                return Some([(until, packet(Kind::Alive, &[]).into())].into());
             }
             g = self.wake.wait_timeout(g, left).unwrap_or_else(|e| e.into_inner()).0;
         }
@@ -192,6 +233,12 @@ impl Hub {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn read(hub: &Hub, id: u64) -> Vec<u8> {
+        let mut out = vec![];
+        assert!(hub.next(id, &mut out));
+        out
+    }
 
     #[test]
     fn late_viewer_starts_with_header_and_keyframe() {
@@ -204,7 +251,8 @@ mod tests {
         assert!(hub.take_key_request());
         hub.video(b"KEY", true);
         hub.audio(b"tieng");
-        let got = hub.next(id).unwrap();
+        let got = read(&hub, id);
+        assert!(hub.take_tiles_request() && !hub.take_tiles_request());
         let has = |s: &[u8]| got.windows(s.len()).any(|w| w == s);
         assert!(has(b"VI") && has(b"KEY") && has(b"tieng") && !has(b"phu") && !has(b"som"));
     }
@@ -217,8 +265,9 @@ mod tests {
         std::thread::sleep(MAX_DELAY + Duration::from_millis(50));
         hub.video(b"p2", false);
         assert!(hub.take_key_request());
+        hub.patch(b"manh"); // chưa có hình thì cũng không nhận mảnh
         hub.video(b"K3", true);
-        assert_eq!(hub.next(id).unwrap(), packet(Kind::Video, b"K3"));
+        assert_eq!(read(&hub, id), [packet(Kind::Clear, b""), packet(Kind::Video, b"K3")].concat());
     }
 
     #[test]
@@ -226,6 +275,6 @@ mod tests {
         let hub = Hub::default();
         let id = hub.join().unwrap();
         hub.set_open(false);
-        assert!(hub.next(id).is_none() && hub.join().is_none());
+        assert!(!hub.next(id, &mut vec![]) && hub.join().is_none());
     }
 }

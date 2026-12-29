@@ -41,7 +41,8 @@ Tự kiểm tra mà không lên sóng: `LivestreamManHinh.exe --test 10` ghi `ba
 ## Vì sao nhẹ cho máy phát
 
 - Không có máy nào xem thì app không chụp, không nén, không mở micro.
-- Hình được chụp, thu nhỏ và nén ngay trên GPU, không chép qua RAM.
+- Hình được chụp, thu nhỏ và nén ngay trên GPU. Chỉ mảnh nét gốc mới được chép về RAM, mỗi lần tối đa 1024×128 điểm ảnh.
+- Vài giây sau khi bắt đầu cast, app trả lại phần RAM chỉ dùng lúc khởi động.
 - Màn hình đứng yên quá 1 giây thì chỉ gửi một phần ba số khung.
 - Máy thu chậm thì chỉ máy đó bị bỏ hình.
 
@@ -50,6 +51,16 @@ Tự kiểm tra mà không lên sóng: `LivestreamManHinh.exe --test 10` ghi `ba
 | Nhẹ (mặc định) | cao 720, 30 hình/giây | 3 Mbps mỗi máy |
 | Nét | cao 1080, 30 hình/giây | 6 Mbps mỗi máy |
 | Mượt | cao 1080, 60 hình/giây | 10 Mbps mỗi máy |
+
+**Trần băng thông** giới hạn tổng lượng gửi cho mọi máy thu, để dành phần còn lại cho việc khác. Mạng nghẽn thì app tự hạ tốc độ rồi tăng dần lại khi mạng ổn. Dữ liệu cast chỉ đi trong mạng nhà, không tính vào đường Internet.
+
+## Nét gốc khi đứng yên
+
+Video H.264 luôn mất một ít chi tiết. Vì vậy phần màn hình nào đứng yên từ 0,6 giây sẽ được gửi thêm một lần dưới dạng PNG đúng độ phân giải gốc, và trang xem đặt nó đè lên video. Phần đang chuyển động vẫn xem bằng video. Chi tiết ở `src/tiles.rs`. Cửa sổ nổi chỉ hiện phần video.
+
+## Nối thẳng hai máy bằng cáp LAN
+
+Cắm một sợi cáp mạng giữa hai máy, chờ khoảng một phút, rồi trong app bấm nút tên mạng tới khi hiện **Cáp nối thẳng** và dùng địa chỉ đó. Windows thường xếp mạng này vào loại **Public**, nên tường lửa phải cho `CastManHinh.exe` qua ở cả mạng Public. Máy thu vẫn vào Internet bằng Wi-Fi như cũ.
 
 ## An toàn
 
@@ -72,7 +83,8 @@ App tự cast cho chính nó 10 giây, ghi `bao-cao-thu.txt` (tên bộ nén, CP
 ## Tình trạng kiểm thử
 
 - Đã thử: trang xem trên Chrome với luồng H.264/AAC mẫu, nối lại khi mất kết nối, mã kết nối, cửa sổ app trong Wine.
-- **Chưa thử trên Windows thật:** chụp màn hình, nén bằng NVENC, thu tiếng máy và micro.
+- `node thu/trang-xem.js target/release/CastManHinh` (Linux) so lớp nét gốc trên Chrome với hình gốc, từng điểm ảnh.
+- Bản 0.1 đã chạy trên Windows với NVENC. **Bản 0.2 chưa thử trên Windows thật:** phần lấy mảnh nét gốc từ GPU, đổi tốc độ nén giữa chừng và mức RAM mới.
 - App livestream: đã phát thử hình vẽ sẵn bằng RTMP và RTMPS tới máy chủ giả lập trên Windows của GitHub, nhận đủ khung. **Chưa thử:** phát thật lên YouTube, Facebook, Twitch, và chụp màn hình ở app này.
 
 ## Mã nguồn
@@ -82,6 +94,7 @@ App tự cast cho chính nó 10 giây, ghi `bao-cao-thu.txt` (tên bộ nén, CP
 | `src/xem.html` | Trang xem trên máy thu |
 | `src/server.rs`, `src/hub.rs` | Máy chủ, mã kết nối, hàng đợi cho từng máy thu |
 | `src/mp4.rs` | Đóng gói H.264 và AAC cho trình duyệt |
+| `src/tiles.rs`, `src/rate.rs` | Lớp nét gốc, chọn tốc độ nén |
 | `src/win/caster.rs` | Vòng lặp chụp, nén, gửi |
 | `src/win/encoder.rs`, `screen.rs`, `audio.rs` | Nén, lấy hình, thu tiếng |
 | `src/view.rs`, `src/win/mod.rs` | Giao diện, cửa sổ, khay |

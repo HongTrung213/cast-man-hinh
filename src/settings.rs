@@ -9,6 +9,10 @@ pub struct Settings {
     pub sound: bool,
     pub mic: bool,
     pub cursor: bool,
+    /// Gửi thêm hình không mất điểm ảnh cho phần đứng yên.
+    pub crisp: bool,
+    /// Thứ tự trong `CAPS`.
+    pub cap: usize,
     pub screen: usize,
 }
 
@@ -27,9 +31,12 @@ pub const QUALITIES: [Quality; 3] = [
     Quality { name: "Mượt", half: false, fps: 60, bitrate: 10 },
 ];
 
+/// Trần băng thông cho mọi máy thu cộng lại, Mbps. 0 là không đặt.
+pub const CAPS: [u32; 4] = [0, 8, 4, 2];
+
 impl Default for Settings {
     fn default() -> Self {
-        Settings { pin: new_pin(), quality: 0, sound: true, mic: true, cursor: true, screen: 0 }
+        Settings { pin: new_pin(), quality: 0, sound: true, mic: true, cursor: true, crisp: true, cap: 0, screen: 0 }
     }
 }
 
@@ -45,6 +52,8 @@ impl Settings {
                 "sound" => s.sound = on,
                 "mic" => s.mic = on,
                 "cursor" => s.cursor = on,
+                "crisp" => s.crisp = on,
+                "cap" => s.cap = value.parse().ok().filter(|&c| c < CAPS.len()).unwrap_or(0),
                 "screen" => s.screen = value.parse().unwrap_or(0),
                 _ => {}
             }
@@ -54,8 +63,8 @@ impl Settings {
 
     pub fn serialize(&self) -> String {
         format!(
-            "pin={}\nquality={}\nsound={}\nmic={}\ncursor={}\nscreen={}\n",
-            self.pin, self.quality, self.sound as u8, self.mic as u8, self.cursor as u8, self.screen
+            "pin={}\nquality={}\nsound={}\nmic={}\ncursor={}\ncrisp={}\ncap={}\nscreen={}\n",
+            self.pin, self.quality, self.sound as u8, self.mic as u8, self.cursor as u8, self.crisp as u8, self.cap, self.screen
         )
     }
 }
@@ -73,10 +82,10 @@ mod tests {
 
     #[test]
     fn round_trips_and_ignores_garbage() {
-        let s = Settings { pin: "001234".into(), quality: 2, sound: false, mic: false, cursor: false, screen: 1 };
+        let s = Settings { pin: "001234".into(), quality: 2, sound: false, mic: false, cursor: false, crisp: false, cap: 2, screen: 1 };
         assert_eq!(Settings::parse(&s.serialize()), s);
-        let bad = Settings::parse("pin=abc\nquality=9\nrac\n");
-        assert!(valid_pin(&bad.pin) && bad.quality == 0 && bad.mic);
+        let bad = Settings::parse("pin=abc\nquality=9\ncap=7\nrac\n");
+        assert!(valid_pin(&bad.pin) && bad.quality == 0 && bad.cap == 0 && bad.mic && bad.crisp);
     }
 
     #[test]

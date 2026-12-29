@@ -8,8 +8,10 @@ mod demo;
 mod hub;
 pub mod live;
 mod mp4;
+mod rate;
 mod server;
 mod settings;
+mod tiles;
 mod timeline;
 mod view;
 #[cfg(windows)]

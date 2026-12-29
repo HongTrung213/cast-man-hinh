@@ -138,8 +138,10 @@ impl Server {
     fn watch(&self, s: &mut TcpStream, id: u64) -> std::io::Result<()> {
         small_send_buffer(s);
         s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n")?;
-        while let Some(data) = self.hub.next(id) {
+        let mut data = vec![];
+        while self.hub.next(id, &mut data) {
             s.write_all(&data)?;
+            data.shrink_to(64 << 10); // khung đầy đủ rất to, đừng giữ chỗ cho nó mãi
         }
         Ok(())
     }
